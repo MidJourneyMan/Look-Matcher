@@ -29,3 +29,5 @@ config.local.toml
 .DS_Store
 Thumbs.db
 .vscode/
+testset/
+testset_*/

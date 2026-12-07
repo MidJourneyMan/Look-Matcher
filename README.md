@@ -2,13 +2,172 @@
 
 **Drop an image. Get the prompt and the model that give you the closest result.**
 
-Work in progress: an entry for the Dell Pro Precision Ambassador Hackathon "Build with Perplexity".
-The Perplexity Portable Computer agent (PPLX 27B, running locally) renders, compares and adjusts
-until it recreates the look of a reference image, then hands back the recipe: prompt, model,
-settings and a ComfyUI workflow.
+Behind the scenes, the agent generates, compares and adjusts on its own until it recreates the look,
+then hands you the exact recipe: prompt, model, settings and a ready-to-load ComfyUI workflow.
 
-Install and run steps will follow.
+Look Matcher is a set of tools and a skill for **Perplexity Portable Computer** running in Local mode
+(PPLX 27B). PPLX 27B makes every decision: what to write in the prompt, what to change each round, when
+to try new seeds or different ideas, and when to stop. The tools do the rendering, the measuring and the
+record keeping. Everything runs on your own PC: no cloud model or online service is used.
+
+Built for the Dell Pro Precision Ambassador Hackathon "Build with Perplexity", on a Dell Pro Max T2
+with an NVIDIA RTX PRO 6000 (96 GB).
+
+## What happens in a run
+
+1. **Read the reference.** A local vision model (Qwen4 35B-A3B in llama.cpp) describes the image:
+   subject, medium, light, camera, palette, texture and layout, plus a first prompt. The scoring model
+   gives a second opinion on the medium. The agent opens the image itself and corrects both.
+2. **Three first drafts.** The agent writes the same scene in three different media (for example: ink
+   comic, digital painting, 3D render) and renders them in one go. The medium decides a lot, so it starts
+   from the best of three. After every render it is told which medium the render reads as.
+3. **Rounds.** Each render is scored against the reference and gets a written critique of the
+   differences. The agent changes one or two things aimed at the biggest gap, always building on the
+   best attempt so far. When the layout is off, it re-renders the best prompt with new seeds. When the
+   score is stuck, it tries several clearly different prompts at once.
+4. **Stop and hand back the recipe.** After at least 5 rounds, the run stops when the score reaches 85,
+   when 6 rounds bring no new best, or at 25 rounds or 45 minutes. The agent writes, in plain words,
+   what made the difference.
+
+Each run gets its own folder in `runs/`: the reference, every render, the scores, the agent's reasoning
+for every change, a live HTML report and the final recipe.
+
+## The score
+
+Every render gets a total from 0 to 100 and four parts, so the agent knows what to fix:
+
+| Part | What it measures | How |
+|---|---|---|
+| content | what is shown | SigLIP 2 image embeddings |
+| style | medium, texture, rendering | DINOv2 image embeddings, plus a medium check: SigLIP 2 rates both images against 22 media (photo, oil painting, ink comic, pixel art...) |
+| color | palette and light/dark balance | full color histograms (Lab) and the lightness histogram |
+| composition | what is where in the frame | DINOv2 features of each cell of a 4 x 4 grid |
+
+How to read the total, measured on 82 test images:
+- two renders of the **same prompt with only the seed changed** score about **93** against each other,
+  so 90 and above is as close as it gets;
+- two **unrelated images** score about **15**;
+- changing only the seed moves a score by about 2 points.
+
+Each score also comes with a label in plain words, from "different" to "as close as a re-render of the
+same prompt".
+
+## Results so far
+
+- 82 test images in 29 styles: public-domain and CC0 photos, paintings, prints, posters, pixel art
+  and 3D renders, plus AI-made posters, line art and abstract images. The median best match scores 77:
+  "close, with small visible differences".
+- About 5 minutes per image with Krea 2 Turbo.
+- Easiest: space photos, 3D renders, painted portraits and landscapes (81 to 89).
+  Hardest: pixel art, etchings, architecture photos, posters with text, black-and-white photos, casual
+  phone photos and abstract AI images (65 to 72).
+
+## What you need
+
+- Windows 11 and an NVIDIA GPU. With PPLX 27B, ComfyUI and the vision model all loaded, a run uses
+  about 86 GB of GPU memory. The vision model alone needs 26 GB free.
+- [Perplexity for Windows](https://www.perplexity.ai/) with Local mode and the PPLX 27B model.
+- Python 3.11 or newer (3.12 tested) and [Git for Windows](https://git-scm.com/download/win).
+- About 62 GB of disk space: the models, ComfyUI and two Python environments (measured on a fresh
+  install).
+
+## Install
+
+In a terminal (cmd):
+
+```bat
+git clone https://github.com/MidJourneyMan/Look-Matcher "Look Matcher"
+cd "Look Matcher"
+install.bat
+```
+
+`install.bat` puts everything inside the Look Matcher folder:
+
+| What | Where |
+|---|---|
+| Look Matcher, with PyTorch for CUDA | `.venv` |
+| llama.cpp (Windows CUDA build) and the vision model, Qwen4 35B-A3B | `vendor\llama.cpp`, `models\qwen4` |
+| ComfyUI, with its own Python environment | `vendor\ComfyUI` |
+| The Krea 2 Turbo files from [Comfy-Org/Krea-2](https://huggingface.co/Comfy-Org/Krea-2) | `vendor\ComfyUI\models` |
+| The scoring models, SigLIP 2 and DINOv2 | `models\hf` |
+| The skill file for Perplexity | `dist\look-matcher-skill.zip` |
+
+The versions are the ones Look Matcher was tested with. Each step is skipped when it is already done,
+so after a failed download, just run `install.bat` again. Downloads take a while: about 60 GB.
+
+You do not start ComfyUI yourself: Look Matcher starts it in the background when a run needs it.
+After the install, everything runs offline.
+
+**Already have ComfyUI?** Before running `install.bat`, create a `config.local.toml` next to
+`config.toml` with:
+
+```toml
+[comfyui]
+path = "C:/path/to/your/ComfyUI"
+```
+
+The Krea files then go into that ComfyUI's `models` folder, and Look Matcher starts that ComfyUI when
+it is not running. With `install.bat --skip-comfyui`, nothing is added to ComfyUI and you start it
+yourself.
+
+All paths and settings are in [config.toml](config.toml). Put changes for your own PC in
+`config.local.toml`, with the same keys; it is not committed.
+
+## Connect it to Perplexity
+
+1. **MCP server.** In Perplexity: Settings → MCP servers → Add server, Local (stdio). Command:
+   `<Look Matcher folder>\.venv\Scripts\lookmatcher-mcp.exe`
+   It should say "Connected" with 12 tools.
+2. **Skill.** In Perplexity: Plugins → Add custom → Upload plugin or skill, and pick
+   `dist\look-matcher-skill.zip` (the installer made it; `.venv\Scripts\lookmatcher skill` makes it again).
+3. Use **Local mode** with **PPLX 27B**.
+
+After you change the code or the settings, open the MCP server entry in Perplexity and save it again:
+that restarts the tools.
+
+## Use it
+
+In Perplexity, paste an image, or give its path:
+
+> Match the look of this image: C:\Users\me\Pictures\poster.png
+
+That is all it needs. You can add a note in your own words ("it's a film photo", "keep the
+colors") and the agent will use it. It never asks you for a prompt.
+
+When it finishes, it tells you the best score, the prompt, the model and the settings, and what made
+the difference. In the run's folder:
+- `report.html`: the reference and the best match side by side, a before/after wipe, the score over
+  the rounds, every attempt with the agent's reasoning, and the recipe;
+- `recipe.json`: prompt, model, settings and LoRAs;
+- `best.png` and `best_workflow_api.json`: the best render, and a ComfyUI workflow that makes it again.
+
+The report opens in your browser when the run starts and fills in after every attempt, so you can
+watch the agent work. To turn that off, set `open_in_browser = false` in `config.toml`.
+
+### Command line
+
+The same tools work without Perplexity, for testing:
+
+```bat
+.venv\Scripts\lookmatcher start C:\path\to\image.png
+.venv\Scripts\lookmatcher attempt "your prompt" --reasoning "first try"
+.venv\Scripts\lookmatcher status
+.venv\Scripts\lookmatcher finish "what made the difference"
+.venv\Scripts\lookmatcher index C:\path\to\folder
+```
+
+`index` builds one page with the latest run of every image in a folder.
+
+## Add an image model
+
+The agent can use any model you set up. Copy a template in `comfy_templates/`, change the loader
+nodes and default settings, and add a `[[models]]` block to `config.toml` with a short prompt-style
+hint. LoRAs in the model's `lora_folder` (inside ComfyUI's `loras` folder) are offered to the agent.
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE).
+The code in this repository is under the [Apache License 2.0](LICENSE).
+
+Model weights are not included and come under their own licenses: Krea 2 (Krea 2 Community License,
+see [krea/Krea-2-Turbo](https://huggingface.co/krea/Krea-2-Turbo)), Qwen4, SigLIP 2 and DINOv2.
+llama.cpp and ComfyUI are separate projects with their own licenses.

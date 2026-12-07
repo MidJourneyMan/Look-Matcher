@@ -13,6 +13,8 @@ The `look-matcher` MCP tools do the work and keep the record:
 - `start_match(image)` starts a run and describes the reference (a local vision model looks at it).
 - `attempt(run_id, model, prompt, reasoning, ...)` renders one image, scores it against the reference and returns
   the vision model's critique of the differences.
+- `try_seeds(run_id)` renders the best prompt with 4 new seeds in one call; `try_variants(run_id, prompts,
+  reasoning)` renders 2 to 4 different prompts in one call. Each counts as one round.
 - `status`, `history`, `check_attempt`, `list_models`, `finish`.
 
 **You make every decision**: every prompt, what to change each round, which model, when to stop.
@@ -23,16 +25,37 @@ The `reasoning` you give each attempt is shown to the user in the final record, 
 Call `start_match` with the full image path. If the description is missing because the vision model is loading,
 call `analyze_reference` until it is there.
 
-You can also open the reference image yourself (the path is in the answer). Look at it. Decide:
-- the medium (photo, film photo, painting, 3D, vector, ink...),
+Then open the reference image yourself (the path is in the answer) and look at it. The description can be wrong:
+the vision model sometimes describes a typical picture of that kind instead of this one, especially the layout and
+the medium. `medium_guess` is a second opinion on the medium from the scoring model. Check both against what you see
+and decide:
+- the medium (photo, film photo, painting, 3D, vector, ink comic...): look for drawn outlines, hatching, flat color,
+  brush strokes. When the two opinions disagree, keep both for the first drafts,
+- the layout: what is on the left, center and right, at the top and bottom, how big, where the horizon is,
 - the 3 to 5 things that define the look (for example: hard on-camera flash, crushed blacks, warm skin, 35 mm grain).
+Only put in the prompt what you can see in the reference. When you are not sure what something is, describe its
+shape and color ("a staff topped with curved black claws"), not a guess ("a crow"): a wrong guess gets drawn in
+every attempt.
+Never write "no hood" or "without a crown": these models have no negative prompt, and naming a thing can draw it.
+Say what is there instead ("a bald, uncovered head"), early in the prompt. Character types like "lich", "wizard"
+or "monk" bring their usual look along (hood, crown, staff): when the image model keeps adding something, replace
+those words with a plain description ("a tall bald old man").
+Put the layout in the prompt in plain words ("a tall cliff fills the left third, a waterfall in the center").
+Left and right always mean **of the picture**, as you look at it: write "a staff on the left of the picture", never
+"in his left hand" (image models put the figure's left hand on the right of the picture). When an answer has a
+`mirrored` line, left and right are swapped: fix the positions before anything else.
+The composition score compares what is in each part of the frame (a 4 x 4 grid), so the layout matters as much
+as the style.
 
 ## 2. First attempt
 
 Call `list_models` once to see the models and their prompt style.
 
-Write the first prompt from the description's PROMPT line, corrected with what you saw yourself. Follow the
-model's prompt style. Put the most important look words early. Then call `attempt`.
+The first idea decides the whole run, and the medium most of all. Start with **three first drafts** in one
+`try_variants` call, each opening with a **different medium** taken from `medium_guess` and the description (for
+example "a comic book illustration with black ink outlines and flat colors", "a digital painting", "a 3D render").
+Keep the subject and layout the same in all three, so the scores show which medium is right. Follow the model's prompt style and put the
+most important look words early. Then build on the winner with `attempt`.
 If there are several models, try the same idea on each one (adapted to each model's style) and keep the best one
 or two for the next rounds.
 
@@ -50,19 +73,34 @@ Each round:
    "Best was #4 (71.2). Critique: reference light is harder and cooler. Added 'hard on-camera flash, cool white
    balance', removed 'golden hour'."
 
+How to read the total (`scores.verdict` says it in words): about 93 is what two renders of the same prompt
+with different seeds score against each other, so 90+ is as close as it gets; 85 is very close; 75 is close;
+an unrelated image scores about 15. A gain of 2 points or less can be luck.
+
+Each answer has a `medium` line: what the scoring model reads the render as, and the reference as. If they differ,
+the medium is wrong, and no word change elsewhere will fix it: name the reference's medium early in the prompt.
+
 Keep the seed the same while you change the prompt, so a score change comes from your change.
-Change the seed only to check that a good prompt is not a lucky seed.
+The seed decides much of the layout, though: when `composition` is the weakest part, call `try_seeds`. If a new
+seed wins, it becomes the run's seed and later attempts use it.
+When an attempt's answer has a `tip`, follow it.
+When it has `not_in_reference` or `remove_from_prompt`, the render shows things the reference does not have: check the
+reference and delete those words from the prompt before any other change. Never add something because the critique
+names it; the critique lists what the attempt has, not what to add.
 
 ## 4. Explore when stuck
 
 `progress.plateau` is true when the best score has not risen for several rounds. Then make a **bigger** change
-instead of small word edits: rewrite the prompt with a different structure (lead with the medium, or with the
-light), try another model, a LoRA from `list_models`, or another CFG or step count.
+instead of small word edits. Call `try_variants` with 3 clearly different rewrites of the best prompt, for example:
+one that leads with the layout and sizes, one that leads with the medium, one much shorter. Then build on the
+winner. Also try another model, a LoRA from `list_models`, or another CFG or step count.
 
 ## 5. Stop
 
-Stop when `progress.should_stop` is set (target score, round limit or time budget), or earlier when you judge,
-after looking at both images, that the match is as close as you can get. Always keep the best attempt.
+Always make at least `progress.min_rounds` attempts, even if the first one scores well: a good first score
+can still be improved, and `finish` refuses earlier. After that, stop when `progress.should_stop` is set
+(target score, round limit or time budget), or earlier when you judge, after looking at both images, that the
+match is as close as you can get. Always keep the best attempt.
 
 Then call `finish(run_id, summary)`. The summary is two or three plain sentences for the user: what made the
 difference (for example "The key was adding hard flash and 35 mm grain; the first prompts were too warm.").
