@@ -1,0 +1,18 @@
+[project]
+name = "look-matcher"
+version = "0.1.0"
+description = "Drop an image. Get the prompt and the model that give you the closest result. Driven by Perplexity Portable Computer, runs locally."
+requires-python = ">=3.11"
+license = "Apache-2.0"
+dependencies = ["pillow>=10", "numpy>=1.26", "mcp>=2.3", "psutil>=5.9", "transformers>=4.56", "anyio>=4"]
+
+[project.scripts]
+lookmatcher = "lookmatcher.cli:main"
+lookmatcher-mcp = "lookmatcher.mcp_server:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["lookmatcher*"]

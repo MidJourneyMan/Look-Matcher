@@ -1,0 +1,48 @@
+# Look Matcher settings. Paths can be absolute, or relative to this file.
+# Put machine-specific changes in config.local.toml (same keys, not committed).
+
+# Every run gets a folder in here: the reference, every render, scores, the report.
+runs = "runs"
+
+[comfyui]
+# ComfyUI must be running (its usual start script). Look Matcher only talks to its API.
+url = "http://127.0.0.1:8188"
+# Longest wait for one render inside one tool call. A slower render keeps going in ComfyUI;
+# the agent then calls again for the result.
+wait_seconds = 60
+
+[vision]
+# Local vision model served by llama.cpp (llama-server). Describes the reference and writes the
+# difference critique. Started on demand, stopped with the `stop_vision` tool.
+server = "vendor/llama.cpp/llama-server.exe"
+model = "models/qwen4/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf"
+mmproj = "models/qwen4/mmproj-Qwen4-35B-A3B-Q8_0.gguf"
+port = 8292
+context = 32768
+# Free GPU memory needed before the vision model may start (it refuses otherwise).
+vram_gb = 26
+startup_timeout = 300
+
+[scoring]
+# Hugging Face cache folder for the scoring models (SigLIP 2, DINOv2).
+hf_home = "models/hf"
+siglip = "google/siglip2-so400m-patch14-384"
+dino = "facebook/dinov2-base"
+
+[match]
+# Stop rules. The agent may stop earlier when it judges the match good enough.
+max_rounds = 25
+target_score = 85
+minutes = 45
+# Rounds without a real gain (at least 1 point) before the agent should try a bigger change.
+plateau_rounds = 3
+
+# The image models the agent can use. Each one needs a template in comfy_templates/.
+# Add a model: copy a template, change the loader nodes, add a block here.
+[[models]]
+name = "krea2_turbo"
+label = "Krea 2 Turbo"
+template = "comfy_templates/krea2_turbo.json"
+# LoRAs in ComfyUI's loras folder under this subfolder are offered for this model.
+lora_folder = "Krea"
+prompt_style = "Natural sentences, most important first: subject, medium, light, lens, color, texture. 40 to 120 words. No negative prompt (CFG 1)."
