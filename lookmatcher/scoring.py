@@ -1,9 +1,11 @@
 """How close is a render to the reference? Four measures, each 0-1, and one total 0-100.
 
 - content:     SigLIP 2 image embeddings (what is shown, and the overall style)
-- style:       DINOv2 image embeddings (visual structure and texture)
-- color:       palette (5 main colors, Lab distance) and tone (lightness histogram)
-- composition: structural similarity of small grayscale versions (where things are)
+- style:       DINOv2 image embeddings (visual structure and texture), and the medium: SigLIP 2 rates
+               each image against a list of media (photo, oil painting, ink comic, pixel art...) and the
+               two ratings are compared, so a painting cannot pass for an ink drawing
+- color:       palette (overlap of the full color histograms) and tone (lightness histogram)
+- composition: DINOv2 features of each cell of a 4 x 4 grid (what is where in the frame)
 """
 import threading
 from functools import lru_cache
@@ -16,7 +18,16 @@ from . import config
 WEIGHTS = {"content": 0.30, "style": 0.25, "color": 0.30, "composition": 0.15}
 # Cosine similarity between two unrelated images is far above 0. These floors map
 # "unrelated" to about 0 and "identical" to 1 (measured on test images, see docs).
-FLOORS = {"content": 0.40, "style": 0.10}
+FLOORS = {"content": 0.40, "style": 0.10, "composition": 0.20, "palette": 0.15}
+
+# What SigLIP 2 rates each image against. Written as media only (no genres like "concept art",
+# which swallow everything). Each one doubles as prompt words for the agent.
+MEDIA = ["a photograph", "a film photograph with grain", "a casual phone snapshot", "a 3D render",
+         "a digital painting", "an oil painting", "a watercolor painting", "a gouache or acrylic painting",
+         "a comic book illustration with black ink outlines and flat colors", "an anime illustration",
+         "a flat vector illustration", "pixel art", "a pencil or charcoal drawing", "an etching or engraving",
+         "a woodblock print", "a screen-printed poster", "a vintage travel poster", "neon line art on black",
+         "an abstract generative artwork", "a collage", "a low poly render", "a claymation figure"]
 
 _lock = threading.Lock()
 
@@ -54,11 +65,63 @@ def _embed(path, mtime):
         x = siglip_proc(images=img, return_tensors="pt")["pixel_values"].to(device, dtype)
         s = siglip.get_image_features(pixel_values=x)
         s = getattr(s, "pooler_output", s)
-        x = dino_proc(images=img, return_tensors="pt")["pixel_values"].to(device, dtype)
-        d = dino(pixel_values=x).last_hidden_state[:, 0]
     s = torch.nn.functional.normalize(s.float(), dim=-1)[0].cpu().numpy()
+    d, g = _dino(img)
+    return s, d, g
+
+
+def _dino(img):
+    """DINOv2 on the whole frame squeezed to 224 x 224 (its usual center crop would drop the top and
+    bottom of tall images). The CLS token gives the style; the patches, pooled to 4 x 4, the layout."""
+    torch, device, dtype, _, _, dino, dino_proc = _models()
+    sq = np.asarray(img.resize((224, 224), Image.BICUBIC), np.float32) / 255.0
+    mean, std = np.array(dino_proc.image_mean, np.float32), np.array(dino_proc.image_std, np.float32)
+    with torch.inference_mode():
+        x = torch.tensor((sq - mean) / std).permute(2, 0, 1)[None].to(device, dtype)
+        out = dino(pixel_values=x).last_hidden_state
+        d = out[:, 0]
+        h = out[0, 1:].float()
+        side = int(round(h.shape[0] ** 0.5))
+        g = h.reshape(side, side, -1).permute(2, 0, 1)[None]
+        g = torch.nn.functional.adaptive_avg_pool2d(g, 4)[0].permute(1, 2, 0).reshape(16, -1)
     d = torch.nn.functional.normalize(d.float(), dim=-1)[0].cpu().numpy()
-    return s, d
+    g = torch.nn.functional.normalize(g, dim=-1).cpu().numpy()
+    return d, g
+
+
+@lru_cache(maxsize=256)
+def _mirrored_grid(path, mtime):
+    """The layout grid of the image flipped left to right."""
+    from PIL import ImageOps
+    return _dino(ImageOps.mirror(Image.open(path).convert("RGB")))[1]
+
+
+@lru_cache(maxsize=1)
+def _media_text():
+    """SigLIP 2 text features of MEDIA, and the model's logit scale."""
+    torch, device, dtype, siglip, siglip_proc, _, _ = _models()
+    with torch.inference_mode():
+        t = siglip_proc(text=MEDIA, padding="max_length", max_length=64, return_tensors="pt").to(device)
+        f = siglip.get_text_features(**t)
+        f = getattr(f, "pooler_output", f)
+        scale = float(siglip.logit_scale.exp())
+    return torch.nn.functional.normalize(f.float(), dim=-1).cpu().numpy(), scale
+
+
+def _medium(s):
+    """How much an image (its SigLIP 2 features) reads as each medium in MEDIA; sums to 1."""
+    tf, scale = _media_text()
+    z = (tf @ s) * scale
+    z = np.exp(z - z.max())
+    return z / z.sum()
+
+
+def medium_guess(path, top=3):
+    """The media an image most reads as: [(medium, percent), ...]."""
+    with _lock:
+        s, _, _ = _embeddings(path)
+        m = _medium(s)
+    return [(MEDIA[i], round(float(m[i]) * 100)) for i in np.argsort(-m)[:top]]
 
 
 def _embeddings(path):
@@ -108,13 +171,36 @@ def palette(path, k=5, seed=0):
     return [(h, round(float(shares[j]), 3)) for h, j in zip(hexes, order)], centers[order], shares[order]
 
 
+def _smooth(h, sigma=1.0):
+    """Gaussian blur along every axis of a histogram, so near colors count as near."""
+    r = int(3 * sigma + 0.5)
+    x = np.arange(-r, r + 1)
+    k = np.exp(-x ** 2 / (2 * sigma ** 2))
+    k /= k.sum()
+    for ax in range(h.ndim):
+        h = np.apply_along_axis(lambda v: np.convolve(v, k, "same"), ax, h)
+    return h
+
+
+@lru_cache(maxsize=256)
+def _color_hist(path, mtime):
+    lab = to_lab(_small(path, 128)).reshape(-1, 3)
+    h, _ = np.histogramdd(lab, bins=(10, 16, 16), range=((0, 100), (-80, 80), (-80, 80)))
+    h = _smooth(h)
+    return h / h.sum()
+
+
 def _palette_score(a, b):
-    """Weighted average Lab distance from each color of `a` to its nearest color in `b`, both ways."""
+    """How much of the two images' colors overlap: a full Lab color histogram, blurred a little.
+    (A few main colors are not enough: they average a teal-to-ochre sky into one khaki.)
+    Also returns the weighted Lab distance between the 5 main colors, for the agent."""
+    from pathlib import Path
+    ha, hb = (_color_hist(str(Path(x).resolve()), Path(x).stat().st_mtime) for x in (a, b))
     _, ca, wa = palette(a)
     _, cb, wb = palette(b)
     d = np.sqrt(((ca[:, None] - cb[None]) ** 2).sum(-1))
     de = 0.5 * ((d.min(1) * wa).sum() + (d.min(0) * wb).sum())
-    return float(np.clip(1 - de / 40.0, 0, 1)), float(de)
+    return _rescale(float(np.minimum(ha, hb).sum()), FLOORS["palette"]), float(de)
 
 
 def _tone_score(a, b):
@@ -129,6 +215,50 @@ def _tone_score(a, b):
     return float(np.minimum(ha, hb).sum()), float(la.mean() - lb.mean()), float(la.std() - lb.std())
 
 
+
+CELLS = [["top-left", "top", "top-right"], ["left", "center", "right"], ["bottom-left", "bottom", "bottom-right"]]
+
+
+def _hue_name(a, b):
+    """A rough color name for a Lab (a, b) pair."""
+    if np.hypot(a, b) < 10:
+        return "gray"
+    h = (np.degrees(np.arctan2(b, a)) + 360) % 360
+    for limit, name in ((20, "pink"), (50, "red"), (75, "orange"), (100, "yellow"), (160, "green"),
+                        (230, "cyan"), (290, "blue"), (330, "purple"), (360, "pink")):
+        if h < limit:
+            return name
+    return "pink"
+
+
+def layout_hints(reference, candidate, top=3):
+    """Plain-words differences between a 3 x 3 grid of the two images, biggest first.
+
+    For example "top-left: the reference is much darker". Lets the agent fix framing and placement,
+    which the composition score measures but does not explain.
+    """
+    ra, ca = to_lab(_grid(reference, 3)), to_lab(_grid(candidate, 3))
+    out = []
+    for i in range(3):
+        for j in range(3):
+            r, c = ra[i, j], ca[i, j]
+            de = float(np.sqrt(((r - c) ** 2).sum()))
+            if de < 12:
+                continue
+            words = []
+            dl = r[0] - c[0]
+            if abs(dl) >= 8:
+                words.append(("much " if abs(dl) >= 20 else "") + ("lighter" if dl > 0 else "darker"))
+            cr, cc = np.hypot(r[1], r[2]), np.hypot(c[1], c[2])
+            if abs(cr - cc) >= 8:
+                words.append("more colorful" if cr > cc else "less colorful (grayer)")
+            hr, hc = _hue_name(r[1], r[2]), _hue_name(c[1], c[2])
+            if hr != hc and max(cr, cc) >= 10:
+                words.append(f"{hr} where the render is {hc}")
+            if words:
+                out.append((de, f"{CELLS[i][j]}: the reference is " + ", ".join(words)))
+    return [t for _, t in sorted(out, reverse=True)[:top]]
+
 # ---------- composition ----------
 
 def _grid(path, n):
@@ -136,40 +266,68 @@ def _grid(path, n):
     return np.asarray(Image.open(path).convert("RGB").resize((n, n), Image.BOX), dtype=np.float32) / 255.0
 
 
-def _composition(a, b):
-    """Where the colors and the light and dark areas sit in the frame.
+def _composition(ga, gb):
+    """What is where: average similarity of the DINOv2 features of matching cells of a 4 x 4 grid.
 
-    Half: average Lab distance between matching cells of an 8 x 8 grid.
-    Half: correlation of the 12 x 12 lightness maps (bright and dark areas in the same places).
+    It sees shapes and objects, not exact colors: a brighter green skull in the right place still counts
+    as the right layout (an older pixel-color version scored such renders near 0). Measured on 82 test images
+    it separates "same layout" from "unrelated" about twice as well as that older version.
     """
-    de = float(np.sqrt(((to_lab(_grid(a, 8)) - to_lab(_grid(b, 8))) ** 2).sum(-1)).mean())
-    la, lb = to_lab(_grid(a, 12))[..., 0].ravel(), to_lab(_grid(b, 12))[..., 0].ravel()
-    corr = float(np.corrcoef(la, lb)[0, 1]) if la.std() > 1e-3 and lb.std() > 1e-3 else 0.0
-    return 0.5 * float(np.clip(1 - de / 50.0, 0, 1)) + 0.5 * float(np.clip(corr, 0, 1))
+    return _rescale(float((ga * gb).sum(-1).mean()), FLOORS["composition"])
 
 
 # ---------- all together ----------
 
+# What a total means, measured on 82 test images (Dec 2026): two renders of the same prompt with
+# only the seed changed score about 93 (90% of them above 86); two unrelated images score about 21
+# (90% below 34); the seed alone moves a score by about 2 points.
+VERDICTS = ((90, "as close as a re-render of the same prompt"), (85, "very close"),
+            (75, "close, with small visible differences"), (65, "same idea, clear differences"),
+            (45, "partly similar"), (0, "different"))
+
+
+def verdict(total):
+    """The total in plain words."""
+    return next(text for limit, text in VERDICTS if total >= limit)
+
+
 def compare(reference, candidate):
     """All the measures between two image files. Returns a dict with 'total' (0-100) and the parts."""
     with _lock:
-        sr, dr = _embeddings(reference)
-        sc, dc = _embeddings(candidate)
+        sr, dr, gr = _embeddings(reference)
+        sc, dc, gc = _embeddings(candidate)
+        mr, mc = _medium(sr), _medium(sc)
     content = _rescale(float(sr @ sc), FLOORS["content"])
-    style = _rescale(float(dr @ dc), FLOORS["style"])
+    # Mostly look-alike texture (DINOv2), plus the same medium (overlap of the two medium ratings).
+    # The medium rating can misread one image, so it only nudges the score; its main use is the
+    # medium_reference / medium_render feedback to the agent.
+    medium = float(np.minimum(mr, mc).sum())
+    style = 0.65 * _rescale(float(dr @ dc), FLOORS["style"]) + 0.35 * medium
     pal, delta_e = _palette_score(reference, candidate)
     tone, d_light, d_contrast = _tone_score(reference, candidate)
     color = 0.6 * pal + 0.4 * tone
-    comp = _composition(reference, candidate)
+    comp = _composition(gr, gc)
+    from pathlib import Path
+    pc = Path(candidate)
+    with _lock:
+        gm = _mirrored_grid(str(pc.resolve()), pc.stat().st_mtime)
+    # Positive: the render, flipped left to right, has the reference's layout better (left and right swapped).
+    mirror_gain = _composition(gr, gm) - comp
     parts = {"content": content, "style": style, "color": color, "composition": comp}
     total = 100 * sum(WEIGHTS[k] * v for k, v in parts.items())
     return {
         "total": round(total, 1),
+        "verdict": verdict(total),
         **{k: round(v * 100, 1) for k, v in parts.items()},
         "details": {
             "palette": round(pal * 100, 1), "tone": round(tone * 100, 1),
             "color_distance": round(delta_e, 1),
             # Positive: the reference is lighter / more contrasted than the render.
             "lightness_gap": round(d_light, 1), "contrast_gap": round(d_contrast, 1),
+            "medium_match": round(medium * 100, 1),
+            "mirror_gain": round(mirror_gain * 100, 1),
+            "medium_reference": [(MEDIA[i], round(float(mr[i]) * 100)) for i in np.argsort(-mr)[:3]],
+            "medium_render": [(MEDIA[i], round(float(mc[i]) * 100)) for i in np.argsort(-mc)[:3]],
         },
+        "layout_hints": layout_hints(reference, candidate),
     }
