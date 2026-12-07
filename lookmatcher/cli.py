@@ -32,6 +32,8 @@ def main(argv=None):
     s = sub.add_parser("finish", help="export the best attempt")
     s.add_argument("summary")
     s.add_argument("--run", default="latest")
+    s = sub.add_parser("report", help="write the HTML report")
+    s.add_argument("--run", default="latest")
     sub.add_parser("stop-vision", help="stop the vision model")
     a = p.parse_args(argv)
 
@@ -51,6 +53,8 @@ def main(argv=None):
         out = tools.history(a.run)
     elif a.cmd == "finish":
         out = tools.finish(a.run, a.summary)
+    elif a.cmd == "report":
+        out = tools.build_report(a.run)
     else:
         out = tools.stop_vision()
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)

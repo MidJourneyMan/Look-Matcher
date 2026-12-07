@@ -3,7 +3,7 @@ import json
 import shutil
 import time
 
-from . import comfy, config, runs, scoring, vision
+from . import comfy, config, report, runs, scoring, vision
 
 
 def _wait():
@@ -34,6 +34,7 @@ def start_match(image, note=None):
     out = {"run_id": run["id"], "reference": str(ref), "render_size": run["render_size"], "palette": pal,
            "limits": run["limits"], "models": [m["name"] for m in config.models().values()]}
     out.update(analyze_reference(run["id"]))
+    out["report"] = _report(run)
     return out
 
 
@@ -117,7 +118,17 @@ def _finish_attempt(run, item, wait_seconds):
     item["state"] = "done"
     runs.update_attempt(run, item)
     runs.touch(run)
+    _report(run)
     return _summary(run, item)
+
+
+def _report(run):
+    """Rebuild the live report. A report problem never stops the run."""
+    try:
+        return report.build(run["id"])
+    except Exception as e:  # noqa: BLE001
+        (runs.path(run, "report_error.txt")).write_text(repr(e), encoding="utf-8")
+        return None
 
 
 def _summary(run, item):
@@ -177,8 +188,14 @@ def finish(run_id, summary):
     run["finished"] = time.time()
     runs.save(run)
     return {"run_id": run["id"], "best_attempt": b["n"], "score": b["scores"]["total"],
+            "report": report.build(run["id"]),
             "recipe": str(runs.path(run, "recipe.json")), "workflow": str(runs.path(run, "best_workflow_api.json")),
             "best_image": str(runs.path(run, "best.png"))}
+
+
+def build_report(run_id=None):
+    """Write (or rewrite) the run's HTML report. Returns its path."""
+    return {"report": report.build(runs.load(run_id)["id"])}
 
 
 def stop_vision():

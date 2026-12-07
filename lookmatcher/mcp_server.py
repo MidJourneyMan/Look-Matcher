@@ -91,6 +91,12 @@ async def finish(run_id: str, summary: str) -> str:
 
 
 @server.tool()
+async def build_report(run_id: str = "latest") -> str:
+    """Write the run's HTML report again (it is also rebuilt after every attempt). Returns its path."""
+    return await _run(tools.build_report, run_id)
+
+
+@server.tool()
 async def stop_vision() -> str:
     """Stop the vision model to free GPU memory (it starts again on its own when needed)."""
     return await _run(tools.stop_vision)
