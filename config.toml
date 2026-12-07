@@ -5,8 +5,15 @@
 runs = "runs"
 
 [comfyui]
-# ComfyUI must be running (its usual start script). Look Matcher only talks to its API.
+# Look Matcher talks to ComfyUI's API at this address.
 url = "http://127.0.0.1:8188"
+# When nothing answers there, Look Matcher starts the ComfyUI in this folder (the installer puts one
+# here). Point it at your own ComfyUI in config.local.toml, or set it to "" to always start it yourself.
+path = "vendor/ComfyUI"
+# ComfyUI's Python. Empty: its venv, .venv, or the portable build's python_embeded.
+python = ""
+# Extra ComfyUI start options, for example ["--highvram"].
+args = []
 # Longest wait for one render inside one tool call. A slower render keeps going in ComfyUI;
 # the agent then calls again for the result.
 wait_seconds = 60
@@ -30,12 +37,21 @@ siglip = "google/siglip2-so400m-patch14-384"
 dino = "facebook/dinov2-base"
 
 [match]
-# Stop rules. The agent may stop earlier when it judges the match good enough.
+# Stop rules. The agent always makes at least min_rounds attempts, then may stop earlier
+# when it judges the match good enough.
+min_rounds = 5
 max_rounds = 25
+# 90+ is as close as a re-render of the same prompt with another seed, so 85 is "very close".
 target_score = 85
 minutes = 45
 # Rounds without a real gain (at least 1 point) before the agent should try a bigger change.
 plateau_rounds = 3
+# Rounds without any new best score before the run stops (after min_rounds).
+stall_rounds = 6
+
+[report]
+# Open the run's live report in the browser when a run starts. It updates after every attempt.
+open_in_browser = true
 
 # The image models the agent can use. Each one needs a template in comfy_templates/.
 # Add a model: copy a template, change the loader nodes, add a block here.

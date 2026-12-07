@@ -1,6 +1,8 @@
 """Talk to a running ComfyUI: fill a template, queue it, wait, fetch the image."""
 import copy
 import json
+import subprocess
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -37,6 +39,66 @@ def running():
         return True
     except ComfyError:
         return False
+
+
+def _home():
+    """The ComfyUI folder Look Matcher may start, or None (then the user starts ComfyUI)."""
+    path = config.load()["comfyui"].get("path")
+    if not path:
+        return None
+    home = config.path(path)
+    return home if (home / "main.py").exists() else None
+
+
+def _python(home):
+    """ComfyUI's own Python: [comfyui] python, else its venv, else the portable build's embedded Python."""
+    py = config.load()["comfyui"].get("python")
+    if py:
+        return config.path(py)
+    for exe in (home / "venv/Scripts/python.exe", home / ".venv/Scripts/python.exe",
+                home.parent / "python_embeded/python.exe"):
+        if exe.exists():
+            return exe
+    return None
+
+
+def ensure_running(wait_seconds=180):
+    """Start ComfyUI from [comfyui] path when nothing answers at [comfyui] url. Raises ComfyError if it cannot."""
+    if running():
+        return "running"
+    home = _home()
+    if home is None:
+        raise ComfyError(f"ComfyUI is not reachable at {_url()}. Start ComfyUI, then try again "
+                         "(or set [comfyui] path in config.toml so Look Matcher starts it).")
+    pid_file = config.runs_dir() / "comfyui.pid"
+    started = False
+    if pid_file.exists():
+        try:
+            import psutil
+            started = psutil.pid_exists(int(pid_file.read_text().strip() or 0))
+        except Exception:
+            started = False
+    if not started:
+        py = _python(home)
+        if py is None:
+            raise ComfyError(f"No Python found for the ComfyUI in {home} (set [comfyui] python in config.toml).")
+        port = urllib.parse.urlparse(_url()).port or 8188
+        args = [str(py), "main.py", "--listen", "127.0.0.1", "--port", str(port),
+                *config.load()["comfyui"].get("args", [])]
+        flags = 0
+        if sys.platform == "win32":  # keeps running if the MCP server stops; no console window
+            flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
+        log = open(config.runs_dir() / "comfyui.log", "ab")
+        proc = subprocess.Popen(args, cwd=str(home), stdout=log, stderr=log, stdin=subprocess.DEVNULL,
+                                creationflags=flags)
+        pid_file.write_text(str(proc.pid))
+    end = time.time() + wait_seconds
+    while time.time() < end:
+        if running():
+            return "started"
+        time.sleep(2)
+    raise ComfyError(f"ComfyUI is starting but not ready yet (log: {config.runs_dir() / 'comfyui.log'}). "
+                     "Try again in a minute.")
 
 
 @lru_cache(maxsize=32)
@@ -79,6 +141,7 @@ def load_template(model):
 
 def build_graph(model, settings, lora_list=()):
     """The ComfyUI graph for one render. settings: prompt, seed, width, height, steps, cfg, sampler, scheduler."""
+    ensure_running()
     tpl = load_template(model)
     graph = copy.deepcopy(tpl["graph"])
     loaders = {"UNETLoader": ("unet_name", "diffusion_model"), "CLIPLoader": ("clip_name", "text_encoder"),
@@ -105,6 +168,7 @@ def build_graph(model, settings, lora_list=()):
 
 
 def submit(graph):
+    ensure_running()
     out = json.loads(_call("/prompt", {"prompt": graph, "client_id": str(uuid.uuid4())}))
     if out.get("node_errors"):
         raise ComfyError(f"ComfyUI refused the workflow: {json.dumps(out['node_errors'])[:1500]}")

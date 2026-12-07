@@ -6,6 +6,18 @@ import sys
 from . import tools
 
 
+def make_skill_zip():
+    """dist/look-matcher-skill.zip holding look-matcher/SKILL.md, the layout Perplexity expects."""
+    import zipfile
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    out = root / "dist" / "look-matcher-skill.zip"
+    out.parent.mkdir(exist_ok=True)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.write(root / "skill" / "SKILL.md", "look-matcher/SKILL.md")
+    return str(out)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="lookmatcher", description="Look Matcher tools from the command line.")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -35,6 +47,12 @@ def main(argv=None):
     s = sub.add_parser("report", help="write the HTML report")
     s.add_argument("--run", default="latest")
     sub.add_parser("stop-vision", help="stop the vision model")
+    s = sub.add_parser("index", help="one page for all runs of the images in a folder")
+    s.add_argument("folder")
+    sub.add_parser("skill", help="make dist/look-matcher-skill.zip to upload in Perplexity")
+    s = sub.add_parser("install", help="get llama.cpp, the vision model, ComfyUI and the image and scoring models")
+    s.add_argument("--skip-comfyui", action="store_true", help="you run your own ComfyUI with the Krea files in it")
+    s.add_argument("--skip-vision", action="store_true", help="llama.cpp and the vision model are already set up")
     a = p.parse_args(argv)
 
     if a.cmd == "start":
@@ -55,6 +73,15 @@ def main(argv=None):
         out = tools.finish(a.run, a.summary)
     elif a.cmd == "report":
         out = tools.build_report(a.run)
+    elif a.cmd == "skill":
+        out = {"skill_zip": make_skill_zip()}
+    elif a.cmd == "install":
+        from . import install
+        install.main(a.skip_comfyui, a.skip_vision)
+        return
+    elif a.cmd == "index":
+        from . import batch
+        out = {"index": batch.build_index(a.folder)}
     else:
         out = tools.stop_vision()
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)
