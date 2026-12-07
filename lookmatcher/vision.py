@@ -15,24 +15,27 @@ from . import config
 DESCRIBE = """Describe how to recreate the look of this image with a text-to-image model. Be specific and concrete.
 Answer with exactly these lines:
 SUBJECT: what is shown, in one or two sentences
-MEDIUM: photo, film photo, digital painting, 3D render, vector illustration, ink drawing, etc., and how sure you are
+MEDIUM: first say what you see up close: drawn outlines around shapes (ink or pen lines)? hatching? flat or shaded color? visible brush strokes? photographic detail? Then name the medium: photo, film photo, 3D render, digital painting, oil painting, watercolor, comic or graphic-novel ink illustration with flat colors, anime, vector illustration, ink drawing, print (woodblock, screen print, etching), pixel art, etc., and how sure you are
 LIGHTING: direction, hardness, color temperature, key light sources
 CAMERA: focal length guess, depth of field, camera angle, distance (or the drawing's point of view)
 PALETTE: the main colors, by name
 TONE AND TEXTURE: contrast, saturation, grain or noise, sharpness, brush or line quality
 COMPOSITION: framing, where the subject sits, negative space
+LAYOUT: where things are, as on a 3x3 grid: what fills the left, center and right, what is at the top and bottom, how high the horizon is, the biggest shapes and how much of the frame they take. Say whether it is symmetric or not. Describe what you see, not what is usual for this kind of picture.
 ERA AND MOOD: period feel and mood, if any
-PROMPT: one prompt of 50 to 100 words that would recreate this image"""
+PROMPT: one prompt of 50 to 100 words that would recreate this image, including where the main elements are"""
 
 CRITIQUE = """Image 1 is the REFERENCE. Image 2 is an ATTEMPT to recreate its look with a text-to-image model.
 Compare them. Answer with exactly these lines:
 MATCHES: what already matches well (short)
 SUBJECT: differences in what is shown (or "same")
-MEDIUM: differences in medium or style (or "same")
+MEDIUM: differences in medium: drawn outlines or not, hatching, flat or shaded color, brush strokes, photo or drawn (or "same")
 LIGHTING: differences in light (or "same")
 COLOR: differences in colors, saturation, warmth (or "same")
 CAMERA: differences in framing, angle, lens, depth of field (or "same")
+LAYOUT: differences in where things are and how big they are: left/right, top/bottom, horizon height (or "same")
 TEXTURE: differences in grain, sharpness, detail (or "same")
+NOT IN REFERENCE: objects, creatures or clothing the attempt shows that the reference does NOT have, as a short comma-separated list of nouns (for example "hood, crow, moon"), or "none"
 BIGGEST GAP: the one difference that matters most
 CHANGES: the two prompt changes most likely to close the gap, as concrete words to add or remove"""
 

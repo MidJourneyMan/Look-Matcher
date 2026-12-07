@@ -11,8 +11,9 @@ server = MCPServer(
     name="look-matcher",
     instructions=(
         "Look Matcher: recreate the look of a reference image with local image models. "
-        "Follow the look-matcher skill. Start with start_match, then call attempt once per round, "
-        "then finish. Each tool answers within about 90 seconds."
+        "Follow the look-matcher skill. Start with start_match, then call attempt once per round "
+        "(or try_seeds / try_variants to test several renders in one round), then finish. "
+        "Each tool answers within about 90 seconds."
     ),
 )
 
@@ -63,6 +64,24 @@ async def attempt(run_id: str, model: str, prompt: str, reasoning: str, seed: in
     Returns the image path: you can open it and the reference to look yourself."""
     return await _run(tools.attempt, run_id, model, prompt, reasoning, seed=seed, width=width, height=height,
                       steps=steps, cfg=cfg, sampler=sampler, scheduler=scheduler, loras=loras)
+
+
+@server.tool()
+async def try_seeds(run_id: str, count: int = 4, n: int | None = None) -> str:
+    """Render the best attempt (or attempt n) again with `count` new seeds (2-6) in one call, counted as one round.
+    The seed decides much of the layout: use this when composition is low. If a new seed wins, it becomes
+    the run's seed. Returns every seed's score and the full result of the best one."""
+    return await _run(tools.try_seeds, run_id, count, n)
+
+
+@server.tool()
+async def try_variants(run_id: str, prompts: list[str], reasoning: str, model: str | None = None,
+                       seed: int | None = None, cfg: float | None = None, steps: int | None = None,
+                       loras: list[dict] | None = None) -> str:
+    """Render 2-4 clearly different prompts in one call (same seed and settings), counted as one round.
+    Use it when the score is stuck: try different structures, not one-word edits. Returns every variant's
+    score and the full result of the best one. Settings default to the best attempt's."""
+    return await _run(tools.try_variants, run_id, prompts, reasoning, model, seed, cfg, steps, loras)
 
 
 @server.tool()

@@ -1,5 +1,7 @@
 """The operations behind the MCP tools and the command line. Each one returns a plain dict."""
 import json
+import random
+import re
 import shutil
 import time
 
@@ -27,6 +29,10 @@ def list_models():
 def start_match(image, note=None):
     """Start a run for one reference image. Reads its size and colors; describes it if the vision model is up."""
     run = runs.create(image, note)
+    try:  # give ComfyUI a head start while the reference is read
+        comfy.ensure_running(wait_seconds=0)
+    except comfy.ComfyError:
+        pass
     ref = runs.path(run, "reference.png")
     pal, _, _ = scoring.palette(ref)
     run["palette"] = pal
@@ -34,7 +40,15 @@ def start_match(image, note=None):
     out = {"run_id": run["id"], "reference": str(ref), "render_size": run["render_size"], "palette": pal,
            "limits": run["limits"], "models": [m["name"] for m in config.models().values()]}
     out.update(analyze_reference(run["id"]))
+    guess = scoring.medium_guess(ref)
+    out["medium_guess"] = [f"{m} ({pct}%)" for m, pct in guess]
     out["report"] = _report(run)
+    _show(out["report"])
+    out["next_step"] = ("The first idea decides the whole run, and the medium most of all: call try_variants(run_id, "
+                        "prompts, reasoning) with 3 first drafts that each open with a different medium. Use the "
+                        f"scoring model's guesses ({'; '.join(out['medium_guess'])}) and the description's medium; "
+                        "they can disagree, so test them rather than pick one. Keep the subject and layout the same "
+                        "in all three.")
     return out
 
 
@@ -64,12 +78,21 @@ def _settings(run, model, prompt, seed, width, height, steps, cfg, sampler, sche
             "steps": steps, "cfg": cfg, "sampler": sampler, "scheduler": scheduler}
 
 
-def attempt(run_id, model, prompt, reasoning, seed=None, width=None, height=None, steps=None, cfg=None,
-            sampler=None, scheduler=None, loras=None):
-    """Render one attempt, score it against the reference, get the critique, log it with the reasoning."""
+def _open_run(run_id):
+    """The run, if more attempts are allowed."""
     run = runs.load(run_id)
     if run["status"] == "done":
         raise runs.RunError("This run is finished. Start a new one.")
+    stop = runs.progress(run)["should_stop"]
+    if stop:
+        raise runs.RunError(f"Stop rule met: {stop}. Do not make more attempts: call finish(run_id, summary) now.")
+    return run
+
+
+def attempt(run_id, model, prompt, reasoning, seed=None, width=None, height=None, steps=None, cfg=None,
+            sampler=None, scheduler=None, loras=None):
+    """Render one attempt, score it against the reference, get the critique, log it with the reasoning."""
+    run = _open_run(run_id)
     settings = _settings(run, model, prompt, seed, width, height, steps, cfg, sampler, scheduler)
     loras = loras or []
     graph, values = comfy.build_graph(model, settings, loras)
@@ -103,23 +126,143 @@ def _finish_attempt(run, item, wait_seconds):
         item["error"] = st["message"]
         runs.update_attempt(run, item)
         return {"attempt": item["n"], "state": "failed", "error": st["message"]}
+    _score(run, item, st)
+    _critique(run, item)
+    runs.touch(run)
+    _report(run)
+    return _summary(run, item)
+
+
+def _score(run, item, st):
+    """Save a finished render and score it (no critique)."""
     out = runs.path(run, "renders", f"{item['n']:02d}_{item['model']}.png")
     out.write_bytes(comfy.fetch(st["image"]))
     item["image"] = f"renders/{out.name}"
+    item["scores"] = scoring.compare(runs.path(run, "reference.png"), out)
+    item["state"] = "done"
+    runs.update_attempt(run, item)
+
+
+def _critique(run, item):
     ref = runs.path(run, "reference.png")
-    item["scores"] = scoring.compare(ref, out)
     try:
         if vision.start(wait_seconds=30) == "ready":
-            item["critique"] = vision.critique(ref, out)
+            item["critique"] = vision.critique(ref, runs.path(run, item["image"]))
         else:
             item["critique"] = None
     except vision.VisionError as e:
         item["critique"] = {"text": f"(no critique: {e})"}
-    item["state"] = "done"
     runs.update_attempt(run, item)
+
+
+# ---------- batches: several renders in one call, counted as one round ----------
+
+def _batch(run, specs, budget=80):
+    """Render every spec (a dict of attempt arguments), score them all, critique only the best one."""
+    batch = f"b{len(runs.attempts(run)) + 1}"
+    items = []
+    for sp in specs:
+        settings = _settings(run, sp["model"], sp["prompt"], sp.get("seed"), sp.get("width"), sp.get("height"),
+                             sp.get("steps"), sp.get("cfg"), sp.get("sampler"), sp.get("scheduler"))
+        graph, values = comfy.build_graph(sp["model"], settings, sp.get("loras") or [])
+        items.append(runs.add_attempt(run, {
+            "time": time.time(), "model": sp["model"], "settings": values, "loras": sp.get("loras") or [],
+            "reasoning": sp["reasoning"], "prompt_id": comfy.submit(graph), "graph": graph,
+            "state": "rendering", "batch": batch}))
+    runs.touch(run)
+    end = time.time() + budget
+    for item in items:
+        st = comfy.wait(item["prompt_id"], max(1, end - time.time()))
+        if st["state"] == "done":
+            _score(run, item, st)
+        elif st["state"] == "error":
+            item["state"], item["error"] = "failed", st["message"]
+            runs.update_attempt(run, item)
+    done = [i for i in items if i.get("scores")]
+    if not done:
+        raise runs.RunError("No render of the batch finished in time. Call check_attempt for each one later.")
+    top = max(done, key=lambda i: i["scores"]["total"])
+    _critique(run, top)
     runs.touch(run)
     _report(run)
-    return _summary(run, item)
+    table = []
+    for i in items:
+        row = {"attempt": i["n"], "seed": i["settings"].get("seed"), "state": i["state"]}
+        if i.get("scores"):
+            row.update({k: i["scores"][k] for k in ("total", "verdict", "content", "style", "color", "composition")})
+            m = _medium_of(i)
+            if m:
+                row["reads_as"] = m
+        table.append(row)
+    return items, top, table
+
+
+def try_seeds(run_id, count=4, n=None):
+    """Render the best attempt (or attempt n) again with new seeds. The seed decides much of the layout."""
+    run = _open_run(run_id)
+    base = runs.best(run) if n is None else next((a for a in runs.scored(run) if a["n"] == int(n)), None)
+    if not base:
+        raise runs.RunError("Make one attempt first (or give the number of a scored attempt).")
+    used = {a["settings"].get("seed") for a in runs.attempts(run)}
+    rng = random.Random(base["n"] * 1000 + len(used))
+    seeds = []
+    while len(seeds) < max(2, min(int(count or 4), 6)):
+        x = rng.randrange(1, 1_000_000)
+        if x not in used:
+            used.add(x)
+            seeds.append(x)
+    bs = base["settings"]
+    specs = [{"model": base["model"], "prompt": bs["prompt"], "seed": x, "width": bs.get("width"),
+              "height": bs.get("height"), "steps": bs.get("steps"), "cfg": bs.get("cfg"),
+              "sampler": bs.get("sampler"), "scheduler": bs.get("scheduler"), "loras": base.get("loras"),
+              "reasoning": f"Seed test of attempt {base['n']}: same prompt and settings, seed {x}."} for x in seeds]
+    items, top, table = _batch(run, specs)
+    out = {"base": {"attempt": base["n"], "seed": bs.get("seed"), "total": base["scores"]["total"],
+                    "composition": base["scores"]["composition"]}, "seeds": table}
+    run = runs.load(run["id"])
+    if top["scores"]["total"] > base["scores"]["total"]:
+        run["seed"] = top["settings"]["seed"]
+        runs.save(run)
+        out["result"] = (f"Seed {run['seed']} beat seed {bs.get('seed')}: {top['scores']['total']} vs "
+                         f"{base['scores']['total']}. It is now the run's seed: keep using it while you improve "
+                         "the prompt (leave seed empty, or pass this one).")
+    else:
+        out["result"] = (f"No new seed beat seed {bs.get('seed')}: keep it. The layout gap is in the prompt: say "
+                         "plainly what fills the frame, where (left, right, top, bottom) and how big, "
+                         "and put that early in the prompt.")
+    out["best_of_batch"] = _summary(run, top)
+    return out
+
+
+def try_variants(run_id, prompts, reasoning, model=None, seed=None, cfg=None, steps=None, loras=None):
+    """Render 2-4 different prompts at once (same model, seed and settings) and compare them."""
+    run = _open_run(run_id)
+    prompts = [p for p in (prompts or []) if p and p.strip()]
+    if not 2 <= len(prompts) <= 4:
+        raise runs.RunError("Give 2 to 4 prompts.")
+    base = runs.best(run)
+    model = model or (base["model"] if base else next(iter(config.models())))
+    bs = base["settings"] if base and base["model"] == model else {}
+    specs = [{"model": model, "prompt": p, "seed": run["seed"] if seed is None else seed,
+              "cfg": bs.get("cfg") if cfg is None else cfg, "steps": bs.get("steps") if steps is None else steps,
+              "sampler": bs.get("sampler"), "scheduler": bs.get("scheduler"),
+              "loras": (base.get("loras") if bs else []) if loras is None else loras,
+              "reasoning": f"Variant {k} of {len(prompts)}. {reasoning}"} for k, p in enumerate(prompts, 1)]
+    items, top, table = _batch(run, specs)
+    for row, p in zip(table, prompts):
+        row["prompt_start"] = p[:120]
+    return {"variants": table, "best_of_batch": _summary(run, top)}
+
+
+def _show(path):
+    """Open the live report in the default browser, so the user can watch the run fill in."""
+    if not path or not config.load().get("report", {}).get("open_in_browser", True):
+        return
+    try:
+        import os
+        os.startfile(path)
+    except Exception:
+        pass
 
 
 def _report(run):
@@ -135,8 +278,9 @@ def _summary(run, item):
     prev = [a for a in runs.scored(run) if a["n"] < item["n"]]
     best_before = max((a["scores"]["total"] for a in prev), default=None)
     c = item.get("critique") or {}
-    keys = ("matches", "biggest gap", "changes", "subject", "medium", "lighting", "color", "camera", "texture")
-    return {
+    keys = ("matches", "not in reference", "biggest gap", "changes", "subject", "medium", "lighting", "color",
+            "camera", "layout", "texture")
+    out = {
         "attempt": item["n"], "state": item["state"], "model": item["model"],
         "image": str(runs.path(run, item["image"])), "reference": str(runs.path(run, "reference.png")),
         "scores": item["scores"],
@@ -144,6 +288,161 @@ def _summary(run, item):
         "critique": {k: c[k] for k in keys if c.get(k)} or c.get("text"),
         "progress": runs.progress(run),
     }
+    ref_m, ren_m = _media(item)
+    if ref_m:
+        out["medium"] = (f"The scoring model reads this render as {ren_m[0][0]} ({ren_m[0][1]}%), and the reference "
+                         f"as {ref_m[0][0]} ({ref_m[0][1]}%), then {ref_m[1][0]} ({ref_m[1][1]}%).")
+    flagged = _flagged(run, item["n"])
+    extra = [x for x in _not_in_reference(item.get("critique")) if x in flagged]
+    if extra:
+        out["not_in_reference"] = (f"This render shows {', '.join(extra)}; the reference has none (checked). Do not write "
+                                   "'no ...': the image model has no negative prompt, and naming a thing can draw it. "
+                                   "Describe what is there instead, early in the prompt (for example 'a bald, uncovered "
+                                   "head'), and drop words that bring the thing along.")
+    asked = _asked_for(run, item["settings"]["prompt"], flagged)
+    if asked:
+        out["remove_from_prompt"] = (f"Your prompt mentions {', '.join(asked)}, which the reference does not have "
+                                     "(checked). Delete every mention, 'no ...' included.")
+    if _mirrored(item):
+        out["mirrored"] = (f"This render looks MIRRORED: flipped left to right, its layout matches the reference "
+                           f"better (+{_mirrored(item):.0f} composition). What is on the left of the reference is on "
+                           "the right here. Image models read 'his left hand' as the right of the picture: write "
+                           "'on the left of the picture' or 'in the left third of the image' instead.")
+    b = runs.best(run)
+    if b and b["n"] != item["n"]:
+        out["best_so_far"] = {"attempt": b["n"], "score": b["scores"]["total"], "prompt": b["settings"]["prompt"],
+                              "note": "Build the next prompt on this one, not on the last attempt."}
+    tip = _tip(run, out["progress"])
+    if tip:
+        out["tip"] = tip
+    return out
+
+
+def _media(item):
+    """(reference media, render media): the top 3 [(medium, percent)] of each, or (None, None) for old scores."""
+    d = (item or {}).get("scores", {}).get("details", {})
+    return d.get("medium_reference"), d.get("medium_render")
+
+
+def _not_in_reference(critique):
+    """What the critique says the render has and the reference does not: ['hood', 'crow'] (lower case).
+    Unchecked: the vision model sometimes lists things the reference does have (see _absent)."""
+    if not isinstance(critique, dict):
+        return []
+    text = critique.get("not in reference", "").strip(" .\"'")
+    if not text or text.lower().startswith(("none", "nothing", "no ")):
+        return []
+    out = []
+    for x in re.split(r",|;|/|\band\b|\bplus\b", text.lower()):
+        x = re.sub(r"^(?:the|a|an)\s+", "", x.strip(" .\"'"))
+        if x and len(x.split()) <= 4 and x not in out and not x.startswith(("different", "other", "another")):
+            out.append(x)
+    return out[:8]
+
+
+def _absent(run, things):
+    """The things the reference really does not have: each one is checked once with a yes/no question to the
+    vision model about the reference alone (much more reliable than the critique's list), and remembered."""
+    checked = run.setdefault("absent_check", {})
+    out, changed = [], False
+    for th in things:
+        if th not in checked:
+            q = f"Look only at this image. Is there {'an' if th[0] in 'aeiou' else 'a'} {th} in it? Answer with one word: yes or no."
+            try:
+                checked[th] = vision.ask([runs.path(run, "reference.png")], q, max_tokens=5).strip().lower().startswith("no")
+            except Exception:
+                continue
+            changed = True
+        if checked[th]:
+            out.append(th)
+    if changed:
+        runs.save(run)
+    return out
+
+
+def _flagged(run, upto):
+    """{thing: how many critiques flagged it} for attempts up to `upto`, only things the reference really lacks."""
+    count = {}
+    for a in runs.attempts(run):
+        if a["n"] <= upto:
+            for x in _not_in_reference(a.get("critique")):
+                count[x] = count.get(x, 0) + 1
+    keep = set(_absent(run, list(count)))
+    return {x: c for x, c in count.items() if x in keep}
+
+
+def _asked_for(run, prompt, things):
+    """Which of `things` the prompt mentions at all, 'no hood' included. Matched on the last word ('black crow' ->
+    'crow'), and only when that word alone is absent too ('simple staff' is absent, but the reference has a staff)."""
+    low, out = prompt.lower(), []
+    for th in things:
+        head = th.split()[-1]
+        stem = head[:-1] if head.endswith("s") and len(head) > 4 else head
+        if len(stem) > 2 and head not in out and re.search(r"\b" + re.escape(stem), low):
+            if head == th or _absent(run, [head]):
+                out.append(head)
+    return out
+
+
+MIRROR_GAIN = 3  # composition points a flipped render must gain before the agent is told it is mirrored
+
+
+def _mirrored(item):
+    """The composition gain if the render were flipped left to right, when it is big enough to matter."""
+    g = (item or {}).get("scores", {}).get("details", {}).get("mirror_gain")
+    return g if g is not None and g >= MIRROR_GAIN else None
+
+
+def _medium_of(item):
+    """The medium a render most reads as."""
+    m = _media(item)[1]
+    return m[0][0] if m else None
+
+
+def _tip(run, prog):
+    """When to use a batch tool. Left alone, the agent only changes words, one at a time, on one seed."""
+    if prog["should_stop"]:
+        return None
+    items = runs.scored(run)
+    b = runs.best(run)
+    last = max((a["n"] for a in items if a.get("batch")), default=0)
+    since = sum(1 for a in items if a["n"] > last)
+    seeds_tried = any("Seed test" in a.get("reasoning", "") for a in items)
+    parts = {k: b["scores"][k] for k in ("content", "style", "color", "composition")}
+    if len(items) == 1 and not last:
+        return ("Only one first draft so far, and the first idea decides the whole run: call try_variants(run_id, "
+                "prompts, reasoning) with 3 different readings of the image before refining one.")
+    flagged = _flagged(run, items[-1]["n"]) if items else {}
+    asked = _asked_for(run, b["settings"]["prompt"], flagged)
+    if asked:
+        return (f"The best prompt (#{b['n']}) mentions {', '.join(asked)}, which the reference does not have (checked). "
+                "Delete every mention, 'no ...' included; nothing else will fix the content.")
+    stubborn = [x for x, c in flagged.items() if c >= 3]
+    if stubborn:
+        return (f"The image model keeps adding {', '.join(stubborn)} on its own (in {max(flagged[x] for x in stubborn)} "
+                "renders), though the reference has none. Some word in the prompt brings it along (a character type "
+                "like 'lich', 'wizard', 'monk' or a garment like 'cloak'): call try_variants with 3 prompts that "
+                "replace those words with plain descriptions and state what is there instead, early.")
+    if _mirrored(b) and since >= 1:
+        return (f"The best attempt (#{b['n']}) is mirrored: left and right are swapped compared with the reference. "
+                "Rewrite the positions as 'on the left of the picture' / 'on the right of the picture' (never "
+                "'his left hand'), then call try_seeds or try_variants: the seed also flips layouts.")
+    ref_m, _ = _media(b)
+    found = any(_medium_of(a) == ref_m[0][0] for a in items) if ref_m else True
+    if not found and (len(items) == 3 or since >= 3):
+        return (f"No render so far reads as the reference's medium, {ref_m[0][0]}. Call try_variants(run_id, prompts, "
+                f"reasoning) with 3 drafts that open with that medium in different words: '{ref_m[0][0]}' as is; "
+                f"a blend with the second guess ({ref_m[1][0]}); and your own words for what you see. Keep the "
+                f"subject and layout of the best prompt.")
+    if (parts["composition"] < 60 and min(parts, key=parts.get) == "composition"
+            and since >= 2 and (not seeds_tried or since >= 4)):
+        return ("Composition is the weakest part, and the seed decides much of the layout: call "
+                "try_seeds(run_id) to render the best prompt with 4 new seeds and keep the best one.")
+    if prog["plateau"] and since >= 3:
+        return ("The score is stuck. Call try_variants(run_id, prompts, reasoning) with 3 clearly different "
+                "rewrites of the best prompt (for example: lead with the medium; lead with the layout and sizes; "
+                "much shorter), instead of changing one word at a time.")
+    return None
 
 
 def status(run_id=None):
@@ -177,6 +476,10 @@ def finish(run_id, summary):
     b = runs.best(run)
     if not b:
         raise runs.RunError("No scored attempt yet: nothing to export.")
+    prog = runs.progress(run)
+    if prog["rounds_done"] < prog["min_rounds"] and not prog["should_stop"]:
+        raise runs.RunError(f"Only {prog['rounds_done']} round(s) done. Make at least {prog['min_rounds']} attempts "
+                            "before finishing: keep improving the weakest score part.")
     shutil.copyfile(runs.path(run, b["image"]), runs.path(run, "best.png"))
     runs.path(run, "best_workflow_api.json").write_text(json.dumps(b["graph"], indent=2), encoding="utf-8")
     recipe = {"model": b["model"], "label": config.models()[b["model"]]["label"], "score": b["scores"]["total"],

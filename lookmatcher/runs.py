@@ -73,8 +73,9 @@ def create(image, note=None):
         "id": run_id, "source": str(src), "note": note or "", "created": time.time(), "last_activity": time.time(),
         "reference": "reference.png", "reference_size": list(img.size), "render_size": [w, h],
         "seed": 42, "status": "running",
-        "limits": {"max_rounds": m["max_rounds"], "target_score": m["target_score"], "minutes": m["minutes"],
-                   "plateau_rounds": m["plateau_rounds"]},
+        "limits": {"min_rounds": m.get("min_rounds", 1), "max_rounds": m["max_rounds"], "target_score": m["target_score"], "minutes": m["minutes"],
+                   "plateau_rounds": m["plateau_rounds"],
+                   "stall_rounds": m.get("stall_rounds", 0)},
     }
     save(run)
     return run
@@ -121,25 +122,44 @@ def best(run):
     return max(done, key=lambda a: a["scores"]["total"]) if done else None
 
 
+def round_totals(run):
+    """The best total of each round. A batch (several seeds or prompts tried in one call) is one round."""
+    out, where = [], {}
+    for a in scored(run):
+        g, t = a.get("batch"), a["scores"]["total"]
+        if g is None:
+            out.append(t)
+        elif g in where:
+            out[where[g]] = max(out[where[g]], t)
+        else:
+            where[g] = len(out)
+            out.append(t)
+    return out
+
+
 def progress(run):
-    """Where the run stands against its stop rules."""
+    """Where the run stands against its stop rules. A batch counts as one round."""
     lim = run["limits"]
-    done = scored(run)
-    totals = [a["scores"]["total"] for a in done]
+    totals = round_totals(run)
+    done = totals
     top = max(totals) if totals else None
     minutes = (time.time() - run["created"]) / 60
     # Plateau: the best score has not risen by at least 1 point in the last N scored attempts.
     n = lim["plateau_rounds"]
     plateau = len(totals) > n and max(totals[-n:]) < max(totals[:-n]) + 1.0
     stop = None
-    if top is not None and top >= lim["target_score"]:
+    if len(done) < lim.get("min_rounds", 1) and minutes < lim["minutes"]:
+        stop = None
+    elif top is not None and top >= lim["target_score"]:
         stop = f"target score {lim['target_score']} reached"
+    elif (k := lim.get("stall_rounds")) and len(totals) > k and max(totals[-k:]) <= max(totals[:-k]):
+        stop = f"no new best score in {lim['stall_rounds']} rounds"
     elif len(done) >= lim["max_rounds"]:
         stop = f"round limit {lim['max_rounds']} reached"
     elif minutes >= lim["minutes"]:
         stop = f"time budget {lim['minutes']} min used"
     return {
-        "rounds_done": len(done), "rounds_left": max(0, lim["max_rounds"] - len(done)),
-        "best_score": top, "best_attempt": best(run)["n"] if done else None,
+        "rounds_done": len(done), "min_rounds": lim.get("min_rounds", 1), "rounds_left": max(0, lim["max_rounds"] - len(done)),
+        "attempts_done": len(scored(run)), "best_score": top, "best_attempt": best(run)["n"] if done else None,
         "minutes_used": round(minutes, 1), "plateau": plateau, "should_stop": stop,
     }
