@@ -170,12 +170,18 @@ def _journey(run, best):
     spark = ""
     if vals:
         lo, hi = min(vals) - 2, max(vals) + 2
-        y = lambda v: 6 + 48 * (1 - (v - lo) / (hi - lo))
-        xy = [(colw * j + colw / 2, y(v)) for j, v in enumerate(pts) if v is not None]
-        path = f"M{xy[0][0]:.0f},{xy[0][1]:.1f}" + "".join(f"H{x:.0f}V{yy:.1f}" for x, yy in xy[1:])
-        dots = "".join(f'<circle cx="{x:.0f}" cy="{yy:.1f}" r="3"/>' for x, yy in xy)
-        spark = (f'<svg class="spark" width="{colw * len(pts)}" height="60" role="img" aria-label="best score so far, per round">'
-                 f'<path d="{path}"/>{dots}<text x="{xy[-1][0] + 8:.0f}" y="{xy[-1][1] + 4:.1f}">{vals[-1]:.1f}</text></svg>')
+        y = lambda v: 20 + 44 * (1 - (v - lo) / (hi - lo))
+        xy = [(colw * j + colw / 2, y(v), v) for j, v in enumerate(pts) if v is not None]
+        path = f"M{xy[0][0]:.0f},{xy[0][1]:.1f}" + "".join(f"H{x:.0f}V{yy:.1f}" for x, yy, _ in xy[1:])
+        dots = "".join(f'<circle cx="{x:.0f}" cy="{yy:.1f}" r="3"/>' for x, yy, _ in xy)
+        # Each new best is labeled where it happened (not at the end of the line, which would point at the last round).
+        labels, prev = "", None
+        for x, yy, v in xy:
+            if prev is None or v > prev:
+                labels += f'<text x="{x:.0f}" y="{yy - 8:.1f}" text-anchor="middle">{v:.1f}</text>'
+            prev = v
+        spark = (f'<svg class="spark" width="{colw * len(pts)}" height="72" role="img" aria-label="best score so far, per round">'
+                 f'<path d="{path}"/>{dots}{labels}</svg>')
     used = []
     for g in groups:
         for a in g:
