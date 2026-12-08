@@ -54,13 +54,19 @@ same prompt".
 
 ## Results so far
 
-- 82 test images in 29 styles: public-domain and CC0 photos, paintings, prints, posters, pixel art
-  and 3D renders, plus AI-made posters, line art and abstract images. The median best match scores 77:
-  "close, with small visible differences".
-- About 5 minutes per image with Krea 2 Turbo.
-- Easiest: space photos, 3D renders, painted portraits and landscapes (81 to 89).
-  Hardest: pixel art, etchings, architecture photos, posters with text, black-and-white photos, casual
-  phone photos and abstract AI images (65 to 72).
+Full runs, with PPLX 27B driving all six image models, on 15 test images in 15 styles (photos,
+paintings, prints, posters, pixel art, a 3D render, anime, and AI-made posters, line art and abstract
+images):
+
+- The median best match scores 78: "close, with small visible differences". 12 of the 15 score 75 or
+  more, and 2 reach the 85 target (a landscape photo and an 1890s poster).
+- Every model won at least one image: Krea 2 Turbo 8, MiniMax-H3 3, MOSS 2, Ideogram 4 1 (the
+  poster), Anima 1 (the pixel art).
+- A run takes 12 minutes at the median (4 to 35).
+- Hardest so far: watercolor, the 3D render and a painted figure (73 to 75).
+
+An earlier, simpler test (Krea 2 Turbo only, about 5 minutes per image) on 82 images in 29 styles also
+reached a median of 77.
 
 ## What you need
 
