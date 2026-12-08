@@ -148,6 +148,7 @@ figure.best{border-left:2px solid var(--accent)}figure.best figcaption b{color:v
 .att .delta{font-weight:400;font-size:11px;color:var(--mid)}.att .delta.up{color:var(--accent)}
 .att .reads{font-family:var(--mono);font-size:10px;color:var(--mid);margin-top:6px;letter-spacing:.02em}
 .att .reads.off{color:var(--warn)}
+.att .model-tag{font-family:var(--mono);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--note);margin-top:4px}
 .att .why{font-size:.8rem;color:var(--ink);margin:6px 0;line-height:1.45}
 .att details{font-size:.75rem;color:var(--mid)}
 details summary{cursor:pointer;font-family:var(--mono);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--mid);margin:.4rem 0}

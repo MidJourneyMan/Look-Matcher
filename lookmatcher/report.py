@@ -79,6 +79,33 @@ def _reads(s):
             + (f' · reference: {_e(ref[0][0])}' if off else "") + "</div>")
 
 
+def _label(model):
+    return config.models().get(model, {}).get("label", model)
+
+
+def _models_section(items, best):
+    """One card per model tried: best score, renders, the winner marked; installed models not tried listed."""
+    by = {}
+    for a in items:
+        by.setdefault(a["model"], []).append(a["scores"]["total"])
+    cards = []
+    for m, scores in sorted(by.items(), key=lambda kv: -max(kv[1])):
+        win = best and m == best["model"]
+        cards.append(f'<div class="tile{" key" if win else ""}"><b>{max(scores):.1f}</b>'
+                     f'<span>{_e(_label(m))} · {len(scores)} render{"s" if len(scores) > 1 else ""}'
+                     f'{" · best" if win else ""}</span></div>')
+    untried = []
+    try:
+        from . import comfy
+        untried = [m for m in config.models() if m not in by and not comfy.missing_files(m)]
+    except Exception:
+        pass
+    note = (f'<p class="sub">Installed but not tried: {_e(", ".join(_label(m) for m in untried))}.</p>'
+            if untried else "")
+    return ('<h2>Models</h2><p class="sub">Best score of each image model the agent tried.</p>'
+            f'<div class="tiles">{"".join(cards)}</div>{note}')
+
+
 def _gif(run, items, ref):
     """progression.gif: the reference next to each attempt that beat the best so far."""
     side = 384
@@ -159,7 +186,7 @@ def build(run_id):
         loras = best.get("loras") or []
         rows = [("model", config.models().get(best["model"], {}).get("label", best["model"])),
                 ("seed", st.get("seed")), ("steps", st.get("steps")), ("CFG", st.get("cfg")),
-                ("sampler", f'{st.get("sampler")} / {st.get("scheduler")}'), ("size", f'{st.get("width")} × {st.get("height")}'),
+                ("sampler", " / ".join(str(x) for x in (st.get("sampler"), st.get("scheduler")) if x)), ("size", f'{st.get("width")} × {st.get("height")}'),
                 ("LoRAs", ", ".join(f'{l["name"]} at {l.get("strength", 1)}' for l in loras) or "none")]
         files = ("Files in this folder: <code>recipe.json</code>, <code>best.png</code>, "
                  "<code>best_workflow_api.json</code> (load it in ComfyUI: Workflow → Open)." if done else
@@ -172,6 +199,10 @@ def build(run_id):
 
     if run.get("summary"):
         out.append(f'<div class="card-box lead"><b>What made the difference</b> {_e(run["summary"])}</div>')
+
+    # Which models were tried, and how each did.
+    if items:
+        out.append(_models_section(items, best))
 
     # Reference vs best, side by side and as a wipe.
     if best:
@@ -219,6 +250,7 @@ def build(run_id):
         out.append(
             f'<div class="{cls}" id="a{a["n"]}"><a href="{_e(a["image"])}"><img loading="lazy" src="{thumbs[a["n"]]}" alt="attempt {a["n"]}"></a>'
             f'<div class="body"><div class="head">#{a["n"]} · {s["total"]:.1f}<span class="delta{" up" if up else ""}">{delta}</span></div>'
+            f'<div class="model-tag">{_e(_label(a["model"]))}</div>'
             f'<div class="parts">' + "".join(f'<span><b>{s[k]:.0f}</b>{k}</span>' for k in ("content", "style", "color", "composition"))
             + f'</div>{_reads(s)}<p class="why">{_e(a.get("reasoning"))}</p>'
             f'<details><summary>prompt and settings</summary><p>{_e(st["prompt"])}</p>'
