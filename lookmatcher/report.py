@@ -104,6 +104,8 @@ const lb=document.getElementById('lb'),order=[...document.querySelectorAll('.jt[
 const show=i=>{cur=(i+order.length)%order.length;const n=order[cur],a=data[n];
  document.getElementById('lbimg').src=a.img;
  document.getElementById('lbcap').innerHTML='<b>'+a.total.toFixed(1)+'</b> · #'+n+' · round '+a.round+' · '+a.model;
+ document.getElementById('lbparts').innerHTML=Object.entries(a.parts).map(([k,v])=>'<div><span>'+(k==='composition'?'layout':k)+
+  '</span><i><b style="width:'+v+'%"></b></i><em>'+Math.round(v)+'</em></div>').join('');
  document.getElementById('lbwhy').textContent=a.why;lb.hidden=false;tip.style.display='none'};
 document.querySelectorAll('.jt[data-n]').forEach(el=>el.addEventListener('click',e=>{e.preventDefault();show(order.indexOf(el.dataset.n))}));
 lb.addEventListener('click',()=>{lb.hidden=true});
@@ -119,6 +121,19 @@ def _title(run):
     import re
     name = Path(run["source"]).name
     return "Pasted image" if re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.\w+", name) else name
+
+
+def _lesson(summary):
+    """The agent's summary without quoted prompts or score dumps, at most two sentences ('' if nothing is left)."""
+    import re
+    text = re.sub(r'["“][^"”]{60,}["”]', "", summary)          # a quoted prompt
+    text = re.sub(r"\s*\((?:[^)]*\b(?:content|style|color|composition)\b[^)]*\d)[^)]*\)", "", text)  # (content 89.8, ...)
+    text = re.sub(r"\s+([,.:;])", r"\1", re.sub(r"\s{2,}", " ", text))
+    sentences = [x.strip() for x in re.split(r"(?<=[.!?])\s+", text) if x.strip()]
+    keep = [x for x in sentences if not re.match(r"(best match|winning prompt|the winning prompt)\b", x, re.I) and len(x) > 25]
+    key = [x for x in keep if re.search(r"\b(key|biggest|lever|levers|made the difference|gap|worked|helped)\b", x, re.I)]
+    text = (key or keep or [""])[0]
+    return text if len(text) <= 240 else text[:text.rfind(" ", 0, 230)] + " …"
 
 
 def _short(group, i):
@@ -246,7 +261,9 @@ def build(run_id):
             f'<figure class="best"><div class="wipe"><img src="{_e(best["image"])}" alt="best match">'
             '<img class="top" src="reference.png" alt="" style="clip-path:inset(0 100% 0 0)"><div class="bar" style="left:0"></div></div>'
             f'<figcaption><span class="score">{s:.1f}</span><span class="chip" style="border-color:{theme.model_color(best["model"])}">'
-            f'{_e(_label(best["model"]))}</span><span class="verdict">{_e(scoring.verdict(s))} · hover to compare</span></figcaption></figure></div>')
+            f'{_e(_label(best["model"]))}</span><span class="verdict">{_e(scoring.verdict(s))} · hover to compare</span>'
+            + (f'<span class="ba">first render {items[0]["scores"]["total"]:.1f} → {s:.1f} after {len(items)} renders</span>'
+               if items and items[0]["n"] != best["n"] else "") + '</figcaption></figure></div>')
         st = best["settings"]
         loras = ", ".join(f'{l["name"]} {l.get("strength", 1)}' for l in best.get("loras") or [])
         bits = [f"seed {st.get('seed')}", f"{st.get('steps')} steps", f"CFG {st.get('cfg')}",
@@ -256,8 +273,9 @@ def build(run_id):
                    f'<pre id="prompt">{_e(st["prompt"])}</pre>'
                    + ('<p class="sub">In this folder: <code>recipe.json</code>, <code>best.png</code>, '
                       '<code>best_workflow_api.json</code> (ComfyUI: Workflow → Open).</p>' if done else "") + '</div>')
-        if run.get("summary"):
-            out.append(f'<details class="summary"><summary>What made the difference</summary><p>{_e(run["summary"])}</p></details>')
+        lesson = _lesson(run.get("summary") or "")
+        if lesson:
+            out.append(f'<div class="lesson"><span>What made the difference</span><p>{_e(lesson)}</p></div>')
     else:
         out.append('<div class="hero"><figure><img src="reference.png" alt="reference"><figcaption>Reference</figcaption></figure></div>')
 
@@ -281,11 +299,12 @@ def build(run_id):
 
     rnd = {a["n"]: i for i, g in enumerate(_groups(run), 1) for a in g}
     data = {a["n"]: {"thumb": thumbs.get(a["n"]) or _thumb(run, a["image"]), "img": a["image"], "round": rnd.get(a["n"]),
-                     "total": a["scores"]["total"], "model": _e(_label(a["model"])), "why": _why(a)[:900]}
+                     "total": a["scores"]["total"], "model": _e(_label(a["model"])), "why": _why(a)[:900],
+                     "parts": {k: a["scores"][k] for k in ("content", "style", "color", "composition")}}
             for a in runs.scored(run)}
     viewer = ('<div id="lb" hidden><div class="lbin"><figure><img src="reference.png" alt="reference">'
               '<figcaption>Reference</figcaption></figure><figure><img id="lbimg" alt="render"><figcaption id="lbcap">'
-              '</figcaption></figure></div><p id="lbwhy"></p><p class="lbnav">← → browse · Esc or click to close</p></div>')
+              '</figcaption><div id="lbparts"></div></figure></div><p id="lbwhy"></p><p class="lbnav">← → browse · Esc or click to close</p></div>')
     blob = json.dumps(data).replace("</", "<\\/")  # a "</script>" inside a reason must not end the block
     out.append(f'<div id="tip"></div>{viewer}<script type="application/json" id="att-data">'
                f'{blob}</script>'

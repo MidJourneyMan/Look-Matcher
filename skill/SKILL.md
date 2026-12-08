@@ -108,8 +108,9 @@ can still be improved, and `finish` refuses earlier. After that, stop when `prog
 (target score, round limit or time budget), or earlier when you judge, after looking at both images, that the
 match is as close as you can get. Always keep the best attempt.
 
-Then call `finish(run_id, summary)`. The summary is two or three plain sentences for the user: what made the
-difference (for example "The key was adding hard flash and 35 mm grain; the first prompts were too warm.").
+Then call `finish(run_id, summary)`. The summary is one or two short plain sentences for the user: what made the
+difference (for example "The key was adding hard flash and 35 mm grain; the first prompts were too warm."). Do not
+repeat the prompt or the scores: the report shows them.
 
 ## 6. Answer the user
 

@@ -236,9 +236,20 @@ details.summary,details.more{margin-top:1rem}details.summary p,details.more p{co
 #lb figure{margin:0;padding:0;border:0;background:none}
 #lb img{max-height:78vh;max-width:46vw;display:block;object-fit:contain}
 #lb figcaption{font-family:var(--mono);font-size:12px;color:var(--mid);padding-top:6px}#lb figcaption b{color:var(--accent);font-size:16px}
+#lbparts{display:grid;gap:3px;margin-top:6px;max-width:360px}
+#lbparts div{display:grid;grid-template-columns:5.5rem 1fr 2rem;align-items:center;gap:6px;font-family:var(--mono);font-size:10px;color:var(--mid);text-transform:uppercase;letter-spacing:.06em}
+#lbparts i{display:block;height:6px;background:var(--paper);border:1px solid var(--hairline)}#lbparts b{display:block;height:100%;background:var(--note)}
+#lbparts em{font-style:normal;color:var(--ink);text-align:right}
+.hero .ba{flex-basis:100%;font-family:var(--mono);font-size:12px;color:var(--mid)}
+.ba img{height:96px;border:1px solid var(--hairline)}.ba b{color:var(--ink);font-size:14px}.ba b.acc{color:var(--accent)}
+.ba .arrow{font-size:18px;color:var(--accent)}
+.lesson{margin:1.6rem 0 .4rem;max-width:900px}
+.lesson span{font-family:var(--mono);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.12em;color:var(--accent)}
+.lesson p{margin:.3rem 0 0;font-size:.92rem;line-height:1.6}
+.lesson details{display:inline}.lesson details summary{display:inline;margin:0;font-size:10px}
 #lbwhy{max-width:1000px;color:var(--ink);font-size:.85rem;line-height:1.5;margin:10px 0 0;text-align:center}
 #lb .lbnav{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--mid);margin-top:6px}
-.recipe{border-left:2px solid var(--accent);margin-bottom:.75rem}
+.recipe{margin:1.6rem 0 .4rem}
 .recipe pre{font-size:14px;line-height:1.6;margin:.5rem 0 1rem}
 .kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.5rem}
 .kv div{border:1px solid var(--hairline);padding:.5rem .7rem;background:var(--paper)}
