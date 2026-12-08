@@ -77,11 +77,11 @@ async def try_seeds(run_id: str, count: int = 4, n: int | None = None) -> str:
 @server.tool()
 async def try_variants(run_id: str, prompts: list[str], reasoning: str, model: str | None = None,
                        seed: int | None = None, cfg: float | None = None, steps: int | None = None,
-                       loras: list[dict] | None = None) -> str:
-    """Render 2-4 clearly different prompts in one call (same seed and settings), counted as one round.
-    Use it when the score is stuck: try different structures, not one-word edits. Returns every variant's
-    score and the full result of the best one. Settings default to the best attempt's."""
-    return await _run(tools.try_variants, run_id, prompts, reasoning, model, seed, cfg, steps, loras)
+                       loras: list[dict] | None = None, models: list[str] | None = None) -> str:
+    """Render 2-4 images in one call, counted as one round: 2-4 clearly different prompts on one model, or with
+    `models`, one model per prompt (one prompt and 2-4 models tries the same prompt on each model, each with its
+    own default settings). Returns every render's score and the full result of the best one."""
+    return await _run(tools.try_variants, run_id, prompts, reasoning, model, seed, cfg, steps, loras, models)
 
 
 @server.tool()

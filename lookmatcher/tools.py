@@ -172,10 +172,12 @@ def _score(run, item, st):
 
 
 def _blank(path):
-    """True for an (almost) single-color picture, like a safety-filter placeholder."""
-    from PIL import Image, ImageStat
-    img = Image.open(path).convert("L").resize((64, 64))
-    return max(ImageStat.Stat(img).stddev) < 4
+    """True for an (almost) single-color picture, like Ideogram's gray 'Image blocked by safety filter'
+    placeholder: nearly every pixel is within a few levels of the same gray (the small caption aside)."""
+    import numpy as np
+    from PIL import Image
+    a = np.asarray(Image.open(path).convert("L").resize((128, 128)), dtype=np.float32)
+    return float((np.abs(a - np.median(a)) < 8).mean()) > 0.93
 
 
 def _critique(run, item):
@@ -269,23 +271,34 @@ def try_seeds(run_id, count=4, n=None):
     return out
 
 
-def try_variants(run_id, prompts, reasoning, model=None, seed=None, cfg=None, steps=None, loras=None):
-    """Render 2-4 different prompts at once (same model, seed and settings) and compare them."""
+def try_variants(run_id, prompts, reasoning, model=None, seed=None, cfg=None, steps=None, loras=None, models=None):
+    """Render 2-4 renders at once and compare them: different prompts on one model, or with `models`, one
+    model per prompt (one prompt and 2-4 models: the same prompt on each model)."""
     run = _open_run(run_id)
     prompts = [p for p in (prompts or []) if p and p.strip()]
+    models = [m for m in (models or []) if m]
+    if models and len(prompts) == 1:
+        prompts = prompts * len(models)
     if not 2 <= len(prompts) <= 4:
-        raise runs.RunError("Give 2 to 4 prompts.")
+        raise runs.RunError("Give 2 to 4 prompts (or one prompt and 2 to 4 models).")
+    if models and len(models) != len(prompts):
+        raise runs.RunError("Give one model per prompt, or one prompt and 2 to 4 models.")
     base = runs.best(run)
-    model = model or (base["model"] if base else next(iter(config.models())))
-    bs = base["settings"] if base and base["model"] == model else {}
-    specs = [{"model": model, "prompt": p, "seed": run["seed"] if seed is None else seed,
-              "cfg": bs.get("cfg") if cfg is None else cfg, "steps": bs.get("steps") if steps is None else steps,
-              "sampler": bs.get("sampler"), "scheduler": bs.get("scheduler"),
-              "loras": (base.get("loras") if bs else []) if loras is None else loras,
-              "reasoning": f"Variant {k} of {len(prompts)}. {reasoning}"} for k, p in enumerate(prompts, 1)]
+    default = model or (base["model"] if base else next(iter(config.models())))
+    specs = []
+    for k, p in enumerate(prompts, 1):
+        m = models[k - 1] if models else default
+        bs = base["settings"] if base and base["model"] == m else {}
+        specs.append({"model": m, "prompt": p, "seed": run["seed"] if seed is None else seed,
+                      "cfg": bs.get("cfg") if cfg is None or models else cfg,
+                      "steps": bs.get("steps") if steps is None or models else steps,
+                      "sampler": bs.get("sampler"), "scheduler": bs.get("scheduler"),
+                      "loras": (base.get("loras") if bs else []) if loras is None or models else loras,
+                      "reasoning": f"Variant {k} of {len(prompts)}" + (f" ({m})" if models else "") + f". {reasoning}"})
     items, top, table = _batch(run, specs)
-    for row, p in zip(table, prompts):
-        row["prompt_start"] = p[:120]
+    for row, sp in zip(table, specs):
+        row["model"] = sp["model"]
+        row["prompt_start"] = sp["prompt"][:120]
     return {"variants": table, "best_of_batch": _summary(run, top)}
 
 
