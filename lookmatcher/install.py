@@ -5,7 +5,7 @@ to run again after a failed download:
   1. llama.cpp (Windows CUDA build)             -> vendor/llama.cpp
   2. the vision model, Qwen4 35B-A3B (GGUF)     -> models/qwen4
   3. ComfyUI with its own Python environment    -> vendor/ComfyUI
-  4. the Krea 2 Turbo files                     -> ComfyUI's models folder
+  4. the image models (Krea 2 Turbo by default) -> ComfyUI's models folder
   5. the scoring models, SigLIP 2 and DINOv2    -> models/hf
 Paths come from config.toml / config.local.toml, so an existing ComfyUI or model files are reused.
 Versions are pinned to the ones Look Matcher was tested with.
@@ -29,13 +29,40 @@ QWEN_FILES = ("Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf", "Qwen4-35B-A3B-Q4_K_M-
               "Qwen4-35B-A3B-Q4_K_M-00003-of-00003.gguf", "mmproj-Qwen4-35B-A3B-Q8_0.gguf")
 
 COMFY_REPO = "https://github.com/Comfy-Org/ComfyUI"
-COMFY_COMMIT = "1a82e6d01f395b43275c77acd289af1eb7090bb9"
+COMFY_COMMIT = "43fe2cb065644a654adbefc5d06f60b0cf098b73"  # ComfyUI 0.47.0 (+46): needed by the newer image models
 TORCH_INDEX = "https://download.pytorch.org/whl/cu130"
 COMFY_TORCH = ("torch==2.10.0", "torchvision==0.25.0", "torchaudio==2.10.0")
 
-KREA_REPO = "Comfy-Org/Krea-2"
-KREA_FILES = ("diffusion_models/krea2_turbo_fp8_scaled.safetensors",
-              "text_encoders/qwen3vl_4b_fp8_scaled.safetensors", "vae/qwen_image_vae.safetensors")
+# The image models: (Hugging Face repo, file in the repo, ComfyUI models subfolder), and the download size.
+# Files are found by name anywhere in ComfyUI's models folder, so files already there are never fetched again.
+IMAGE_MODELS = {
+    "krea2_turbo": (19, [
+        ("Comfy-Org/Krea-2", "diffusion_models/krea2_turbo_fp8_scaled.safetensors", "diffusion_models"),
+        ("Comfy-Org/Krea-2", "text_encoders/qwen3vl_4b_fp8_scaled.safetensors", "text_encoders"),
+        ("Comfy-Org/Krea-2", "vae/qwen_image_vae.safetensors", "vae")]),
+    "minimax_h3_image": (41, [
+        ("Comfy-Org/MiniMax-H3-Image", "diffusion_models/minimax_h3_image_pruned_w4a8.safetensors", "diffusion_models"),
+        ("Comfy-Org/MiniMax-H3-Image", "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors", "text_encoders"),
+        ("Comfy-Org/MiniMax-H3-Image", "vae/minimax_h3_image_vae_fp16.safetensors", "vae")]),
+    "ideogram4": (31, [
+        ("Comfy-Org/Ideogram-4", "diffusion_models/ideogram4_int8_convrot.safetensors", "diffusion_models"),
+        ("Comfy-Org/Ideogram-4", "diffusion_models/ideogram4_unconditional_int8_convrot.safetensors", "diffusion_models"),
+        ("Comfy-Org/Ideogram-4", "text_encoders/qwen3vl_8b_fp8_scaled.safetensors", "text_encoders"),
+        ("Comfy-Org/Ideogram-4", "vae/flux2-vae.safetensors", "vae")]),
+    "flux3_klein": (11, [  # gated: accept the license on Hugging Face and log in first (README)
+        ("black-forest-labs/flux-3-image-klein-comfy", "diffusion_models/flux3-image-klein-int8-convrot.safetensors", "diffusion_models"),
+        ("black-forest-labs/flux-3-image-klein-comfy", "text_encoders/qwen3vl_4b_int8_convrot.safetensors", "text_encoders"),
+        ("Comfy-Org/Ideogram-4", "vae/flux2-vae.safetensors", "vae")]),
+    "moss_image": (13, [
+        ("Comfy-Org/MOSS-Image", "diffusion_models/moss_image_sft_int8_convrot.safetensors", "diffusion_models"),
+        ("Comfy-Org/MOSS-Image", "text_encoders/qwen3.5_9b_w4a8_gptq.safetensors", "text_encoders"),
+        ("Comfy-Org/MOSS-Image", "vae/flux2-vae_small.safetensors", "vae")]),
+    "anima": (5, [
+        ("circlestone-labs/Anima", "split_files/diffusion_models/anima-base-v1.0.safetensors", "diffusion_models"),
+        ("circlestone-labs/Anima", "split_files/text_encoders/qwen_3_06b_base.safetensors", "text_encoders"),
+        ("circlestone-labs/Anima", "split_files/vae/qwen_image_vae.safetensors", "vae")]),
+}
+DEFAULT_MODELS = ("krea2_turbo",)
 
 created = []  # every folder or file this run made, reported at the end
 
@@ -132,19 +159,34 @@ def comfyui():
     return home
 
 
-def krea(home):
+def image_models(home, names):
     if home is None:
-        say("4. Krea 2 Turbo files: put them in your ComfyUI's models folder yourself (see README). Skipped.")
+        say("4. Image models: put their files in your ComfyUI's models folder yourself (see README). Skipped.")
         return
     models = home / "models"
     have = {p.name for p in models.rglob("*.safetensors")} if models.exists() else set()
-    missing = [f for f in KREA_FILES if f.rsplit("/", 1)[-1] not in have]
-    if not missing:
-        say(f"4. Krea 2 Turbo files: already in {models}")
-        return
-    say(f"4. Krea 2 Turbo files (about 19 GB) -> {models}")
-    for f in missing:
-        created.append(hf_file(KREA_REPO, f, models))
+    stage = config.PROJECT_DIR / "models" / "_download"
+    for name in names:
+        size, files = IMAGE_MODELS[name]
+        missing = [(r, f, d) for r, f, d in files if f.rsplit("/", 1)[-1] not in have]
+        if not missing:
+            say(f"4. {name}: already in {models}")
+            continue
+        say(f"4. {name} (about {size} GB) -> {models}")
+        for repo, f, sub in missing:
+            try:
+                got = hf_file(repo, f, stage)
+            except Exception as e:
+                if "Gated" in type(e).__name__ or "401" in str(e) or "403" in str(e):
+                    say(f"   {repo} is gated: accept its license on huggingface.co/{repo}, run  .venv\\Scripts\\hf auth login ,"
+                        " then run install.bat again. Skipped.")
+                    break
+                raise
+            target = models / sub / got.name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(got), str(target))
+            have.add(target.name)
+            created.append(target)
 
 
 def scoring_models():
@@ -157,14 +199,18 @@ def scoring_models():
         created.append(folder)
 
 
-def main(skip_comfyui=False, skip_vision=False):
+def main(skip_comfyui=False, skip_vision=False, models=None):
+    names = list(IMAGE_MODELS) if models in (["all"], "all") else (models or list(DEFAULT_MODELS))
+    unknown = [n for n in names if n not in IMAGE_MODELS]
+    if unknown:
+        sys.exit(f"Unknown model(s): {', '.join(unknown)}. Choose from: {', '.join(IMAGE_MODELS)}, or all.")
     say(f"Installing into {config.PROJECT_DIR}\n")
     if not skip_vision:
         llama()
         vision_model()
     home = None if skip_comfyui else comfyui()
     if not skip_comfyui:
-        krea(home)
+        image_models(home, names)
     scoring_models()
     say("\nDone.")
     if created:

@@ -88,7 +88,7 @@ install.bat
 | Look Matcher, with PyTorch for CUDA | `.venv` |
 | llama.cpp (Windows CUDA build) and the vision model, Qwen4 35B-A3B | `vendor\llama.cpp`, `models\qwen4` |
 | ComfyUI, with its own Python environment | `vendor\ComfyUI` |
-| The Krea 2 Turbo files from [Comfy-Org/Krea-2](https://huggingface.co/Comfy-Org/Krea-2) | `vendor\ComfyUI\models` |
+| The image models (Krea 2 Turbo by default, see below) | `vendor\ComfyUI\models` |
 | The scoring models, SigLIP 2 and DINOv2 | `models\hf` |
 | The skill file for Perplexity | `dist\look-matcher-skill.zip` |
 
@@ -112,6 +112,29 @@ yourself.
 
 All paths and settings are in [config.toml](config.toml). Put changes for your own PC in
 `config.local.toml`, with the same keys; it is not committed.
+
+## Image models
+
+Look Matcher can use six local image models, and the agent picks per image: it tests its best prompt on the
+models whose strengths fit the look, then keeps the winner. Only the models you install are offered to it.
+
+| Model | Best for | Download |
+|---|---|---|
+| Krea 2 Turbo (default) | photos, 3D renders, painterly illustration | 19 GB |
+| MiniMax-H3-Image | the widest range; flat graphics, dense scenes, text | 41 GB |
+| Ideogram 4 | posters, typography, design, exact layouts | 31 GB |
+| FLUX 3 Image Klein | photos, line art; the fastest | 11 GB |
+| MOSS-Image | 2D and 3D illustration, posters with text | 13 GB |
+| Anima | anime, manga, cel-shaded 2D | 5 GB |
+
+In a test on six very different images (same description, best of two seeds), the averages were within three
+points of each other, but each model won on different images: Ideogram 4 scored 80 on a vintage lithograph poster
+where the others scored 62 to 67, FLUX 3 Klein led on neon line art, Krea 2 on a landscape photo.
+
+Install more models with, for example, `install.bat --models all` or
+`install.bat --models krea2_turbo ideogram4 moss_image`. FLUX 3 Image Klein is gated: first accept its license at
+[black-forest-labs/flux-3-image-klein-comfy](https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy)
+and log in with `.venv\Scripts\hf auth login`. All six need ComfyUI 0.47 or newer.
 
 ## Connect it to Perplexity
 

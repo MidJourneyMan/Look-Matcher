@@ -53,6 +53,8 @@ def main(argv=None):
     s = sub.add_parser("install", help="get llama.cpp, the vision model, ComfyUI and the image and scoring models")
     s.add_argument("--skip-comfyui", action="store_true", help="you run your own ComfyUI with the Krea files in it")
     s.add_argument("--skip-vision", action="store_true", help="llama.cpp and the vision model are already set up")
+    s.add_argument("--models", nargs="+", metavar="MODEL", help="image models to get: krea2_turbo (default), "
+                   "minimax_h3_image, ideogram4, flux3_klein, moss_image, anima, or all")
     a = p.parse_args(argv)
 
     if a.cmd == "start":
@@ -77,7 +79,7 @@ def main(argv=None):
         out = {"skill_zip": make_skill_zip()}
     elif a.cmd == "install":
         from . import install
-        install.main(a.skip_comfyui, a.skip_vision)
+        install.main(a.skip_comfyui, a.skip_vision, a.models)
         return
     elif a.cmd == "index":
         from . import batch

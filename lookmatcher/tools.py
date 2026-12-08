@@ -465,6 +465,24 @@ def _asked_for(run, prompt, things):
     return out
 
 
+def _other_models(items):
+    """Installed models not tried yet, when only one model has been tried so far (else [])."""
+    tried = {a["model"] for a in items}
+    if len(tried) != 1:
+        return []
+    out = []
+    for m in config.models():
+        if m in tried:
+            continue
+        try:
+            if comfy.missing_files(m):
+                continue
+        except comfy.ComfyError:
+            pass
+        out.append(m)
+    return out
+
+
 MIRROR_GAIN = 3  # composition points a flipped render must gain before the agent is told it is mirrored
 
 
@@ -493,6 +511,12 @@ def _tip(run, prog):
     if len(items) == 1 and not last:
         return ("Only one first draft so far, and the first idea decides the whole run: call try_variants(run_id, "
                 "prompts, reasoning) with 3 different readings of the image before refining one.")
+    others = _other_models(items)
+    if others and len(items) >= 3:
+        listing = "; ".join(f"{m} ({config.models()[m].get('best_for', '')})" for m in others)
+        return (f"Only {items[0]['model']} has been tried, and each model wins on different looks. Call "
+                f"try_variants(run_id, prompts=[the best prompt], reasoning, models=[2 or 3 of these that fit this "
+                f"look]): {listing}. Adapt the prompt to each model's prompt_style if needed.")
     flagged = _flagged(run, items[-1]["n"]) if items else {}
     asked = _asked_for(run, b["settings"]["prompt"], flagged)
     if asked:
