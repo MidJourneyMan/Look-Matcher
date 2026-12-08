@@ -209,7 +209,7 @@ def build(run_id):
         b_img = best["image"]
         out.append('<h2>Reference and best match</h2><div class="pair">'
                    f'<figure><img src="reference.png" alt="reference"><figcaption>Reference (the only input)</figcaption></figure>'
-                   f'<figure class="best"><img src="{_e(b_img)}" alt="best attempt"><figcaption><b>Best: attempt {best["n"]} · '
+                   f'<figure class="best"><img src="{_e(b_img)}" alt="best attempt"><figcaption><b>Best: attempt {best["n"]} · {_e(_label(best["model"]))} · '
                    f'score {best["scores"]["total"]:.1f}</b> · {_e(scoring.verdict(best["scores"]["total"]))}</figcaption></figure></div>'
                    '<h2>Wipe</h2><p class="sub">Move the mouse over the image: reference on the left, best match on the right.</p>'
                    f'<div class="card-box" style="max-width:720px"><div class="wipe"><img src="{_e(b_img)}" alt="">'
