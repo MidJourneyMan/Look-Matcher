@@ -162,4 +162,5 @@ def progress(run):
         "rounds_done": len(done), "min_rounds": lim.get("min_rounds", 1), "rounds_left": max(0, lim["max_rounds"] - len(done)),
         "attempts_done": len(scored(run)), "best_score": top, "best_attempt": best(run)["n"] if done else None,
         "minutes_used": round(minutes, 1), "plateau": plateau, "should_stop": stop,
+        "rounds_since_best": (len(totals) - 1 - totals.index(top)) if totals else 0,
     }

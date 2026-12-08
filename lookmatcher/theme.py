@@ -164,6 +164,11 @@ button{font-family:var(--mono);font-size:11px;font-weight:700;text-transform:upp
   background:var(--field);border:1px solid var(--hairline);color:var(--mid);cursor:pointer;margin-left:.5rem}
 button:hover{border-color:var(--accent);color:var(--accent)}
 .label-row{display:flex;align-items:center;font-family:var(--mono);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--mid)}
+.now{border-left:2px solid var(--accent);margin:1rem 0 .75rem;padding:14px 20px}
+.now-title{font-family:var(--mono);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.12em;color:var(--accent);margin-bottom:.4rem}
+.now div:not(.now-title){display:grid;grid-template-columns:9rem 1fr;gap:.75rem;padding:.3rem 0;border-top:1px solid var(--hairline)}
+.now span{font-family:var(--mono);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--mid);padding-top:2px}
+.now b{font-weight:500;font-size:.9rem;line-height:1.45}
 .recipe{border-left:2px solid var(--accent);margin-bottom:.75rem}
 .recipe pre{font-size:14px;line-height:1.6;margin:.5rem 0 1rem}
 .kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.5rem}

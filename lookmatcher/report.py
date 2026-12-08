@@ -79,6 +79,38 @@ def _reads(s):
             + (f' · reference: {_e(ref[0][0])}' if off else "") + "</div>")
 
 
+def _now_panel(run, prog, best, done):
+    """Where the run stands, in plain words: round, best so far, what the agent is trying, when it stops."""
+    lim = run["limits"]
+    minutes = ((run.get("finished") or time.time()) - run["created"]) / 60
+    rows = [("round", f'{prog["rounds_done"]} of at most {lim["max_rounds"]} · {prog["attempts_done"]} renders · '
+                      f'{minutes:.0f} min')]
+    if best:
+        rows.append(("best so far", f'{best["scores"]["total"]:.1f} · attempt {best["n"]} · {_label(best["model"])}'))
+    if done:
+        why = run.get("stop_reason") or prog.get("should_stop") or "the agent judged it as close as it can get"
+        rows.append(("finished", why))
+    else:
+        last = runs.attempts(run)[-1] if runs.attempts(run) else None
+        if last:
+            doing = (last.get("reasoning") or "").split(". ", 1)
+            doing = doing[1] if doing[0].startswith(("Variant", "Seed test")) and len(doing) > 1 else last.get("reasoning", "")
+            rows.append(("trying now", f'{_label(last["model"])}: {doing[:260]}'))
+        left = []
+        if prog["rounds_done"] < lim["min_rounds"]:
+            left.append(f'at least {lim["min_rounds"] - prog["rounds_done"]} more rounds first')
+        left.append(f'score {lim["target_score"]} reached')
+        stall = lim.get("stall_rounds")
+        if stall:
+            left.append(f'{max(0, stall - prog["rounds_since_best"])} more rounds without a new best')
+        left.append(f'round {lim["max_rounds"]}')
+        left.append(f'{max(0, lim["minutes"] - prog["minutes_used"]):.0f} more minutes')
+        rows.append(("stops at", left[0] + ", then at the first of: " + ", ".join(left[1:])
+                     if left[0].startswith("at least") else "the first of: " + ", ".join(left)))
+    body = "".join(f"<div><span>{k}</span><b>{_e(v)}</b></div>" for k, v in rows)
+    return f'<div class="card-box now"><div class="now-title">{"Finished" if done else "Now"}</div>{body}</div>'
+
+
 def _label(model):
     return config.models().get(model, {}).get("label", model)
 
@@ -180,6 +212,8 @@ def build(run_id):
              ("best model", config.models().get(best["model"], {}).get("label", best["model"]) if best else "–")]
     out.append('<div class="tiles">' + "".join(f'<div class="tile{" key" if i == 0 else ""}"><b>{_e(v)}</b><span>{k}</span></div>'
                                                 for i, (k, v) in enumerate(tiles)) + "</div>")
+    out.append(_now_panel(run, prog, best, done))
+
     # Recipe.
     if best:
         st = best["settings"]
@@ -248,7 +282,7 @@ def build(run_id):
         loras = ", ".join(f'{l["name"]} {l.get("strength", 1)}' for l in a.get("loras") or [])
         st = a["settings"]
         out.append(
-            f'<div class="{cls}" id="a{a["n"]}"><a href="{_e(a["image"])}"><img loading="lazy" src="{thumbs[a["n"]]}" alt="attempt {a["n"]}"></a>'
+            f'<div class="{cls}" id="a{a["n"]}"><a href="{_e(a["image"])}"><img loading="lazy" src="{thumbs.get(a["n"]) or _thumb(run, a["image"])}" alt="attempt {a["n"]}"></a>'
             f'<div class="body"><div class="head">#{a["n"]} · {s["total"]:.1f}<span class="delta{" up" if up else ""}">{delta}</span></div>'
             f'<div class="model-tag">{_e(_label(a["model"]))}</div>'
             f'<div class="parts">' + "".join(f'<span><b>{s[k]:.0f}</b>{k}</span>' for k in ("content", "style", "color", "composition"))
