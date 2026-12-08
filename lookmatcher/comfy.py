@@ -128,6 +128,25 @@ def _resolve(node, field, wanted):
     raise ComfyError(f"ComfyUI has no {field} called '{wanted}'. Put the file in ComfyUI's models folder (see README).")
 
 
+def missing_files(model):
+    """The model files ComfyUI does not have (an empty list when the model is ready to use)."""
+    tpl = load_template(model)
+    kinds = {"UNETLoader": "unet_name", "CLIPLoader": "clip_name", "VAELoader": "vae_name",
+             "CheckpointLoaderSimple": "ckpt_name"}
+    _choices.cache_clear()  # pick up files added since the last look
+    missing = []
+    for node in tpl["graph"].values():
+        field = kinds.get(node["class_type"])
+        given = node["inputs"].get(field, "") if field else ""
+        if isinstance(given, str) and given.startswith("{") and given.endswith("}"):
+            name = tpl["files"][given[1:-1]]
+            try:
+                _resolve(node["class_type"], field, name)
+            except ComfyError:
+                missing.append(name.rsplit("/", 1)[-1])
+    return missing
+
+
 def loras(folder):
     """LoRA files ComfyUI offers in one subfolder of its loras folder."""
     prefix = _norm(folder).strip("/") + "/"
@@ -137,6 +156,47 @@ def loras(folder):
 def load_template(model):
     entry = config.models()[model]
     return json.loads(config.path(entry["template"]).read_text(encoding="utf-8"))
+
+
+IDEOGRAM_ORDER = {
+    "top": ["high_level_description", "style_description", "compositional_deconstruction"],
+    "style_photo": ["aesthetics", "lighting", "photo", "medium", "color_palette"],
+    "style_art": ["aesthetics", "lighting", "medium", "art_style", "color_palette"],
+    "comp": ["background", "elements"],
+    "obj": ["type", "bbox", "desc", "color_palette"],
+    "text": ["type", "bbox", "text", "desc", "color_palette"],
+}
+
+
+def _ordered(d, keys):
+    out = {k: d[k] for k in keys if k in d}
+    out.update({k: v for k, v in d.items() if k not in out})  # unknown keys last, not dropped
+    return out
+
+
+def ideogram_caption(prompt, width=None, height=None):
+    """Ideogram 4 is trained on JSON captions with a fixed key order. A JSON prompt is put in that order and
+    written compactly; plain text becomes a minimal caption (plain text is blocked more often by its filter)."""
+    text = prompt.strip()
+    try:
+        cap = json.loads(text)
+        if not isinstance(cap, dict):
+            raise ValueError
+    except ValueError:
+        cap = {"high_level_description": text,
+               "compositional_deconstruction": {"background": text, "elements": []}}
+    cap = _ordered(cap, IDEOGRAM_ORDER["top"])
+    style = cap.get("style_description")
+    if isinstance(style, dict):
+        cap["style_description"] = _ordered(style, IDEOGRAM_ORDER["style_photo" if "photo" in style else "style_art"])
+    comp = cap.setdefault("compositional_deconstruction", {})
+    if isinstance(comp, dict):
+        comp.setdefault("background", "")
+        comp.setdefault("elements", [])
+        comp = cap["compositional_deconstruction"] = _ordered(comp, IDEOGRAM_ORDER["comp"])
+        comp["elements"] = [_ordered(e, IDEOGRAM_ORDER["text" if e.get("type") == "text" else "obj"])
+                            for e in comp["elements"] if isinstance(e, dict)]
+    return json.dumps(cap, separators=(",", ":"), ensure_ascii=False)
 
 
 def build_graph(model, settings, lora_list=()):
@@ -149,11 +209,17 @@ def build_graph(model, settings, lora_list=()):
     for node in graph.values():
         if node["class_type"] in loaders:
             field, key = loaders[node["class_type"]]
+            given = node["inputs"].get(field, "")
+            if isinstance(given, str) and given.startswith("{") and given.endswith("}"):
+                key = given[1:-1]  # "{diffusion_model_negative}": a template with two model files
             node["inputs"][field] = _resolve(node["class_type"], field, tpl["files"][key])
     values = {**tpl["defaults"], **{k: v for k, v in settings.items() if v is not None}}
-    for key, (node_id, field) in tpl["params"].items():
+    if tpl.get("prompt_format") == "ideogram4_json" and "prompt" in values:
+        values["prompt"] = ideogram_caption(values["prompt"], values.get("width"), values.get("height"))
+    for key, target in tpl["params"].items():
         if key in values:
-            graph[node_id]["inputs"][field] = values[key]
+            for node_id, field in (target if isinstance(target[0], list) else [target]):
+                graph[node_id]["inputs"][field] = values[key]
     # LoRAs: a chain of LoraLoaderModelOnly between the model loader and the sampler.
     source = list(tpl["lora_chain"]["model_from"])
     for i, lora in enumerate(lora_list):

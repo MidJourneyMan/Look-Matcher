@@ -1,0 +1,34 @@
+{
+  "about": "FLUX 3 Image Klein (distilled) text to image, ComfyUI API format, after ComfyUI's own template (16 steps, CFG 1, euler/simple). Its optional prompt upsampler is left out: the agent writes the prompt. 'params' says which node input each setting goes to.",
+  "files": {
+    "diffusion_model": "flux3-image-klein-int8-convrot.safetensors",
+    "text_encoder": "qwen3vl_4b_int8_convrot.safetensors",
+    "vae": "flux2-vae.safetensors"
+  },
+  "params": {
+    "prompt": ["4", "text"],
+    "seed": ["7", "seed"],
+    "steps": ["7", "steps"],
+    "cfg": ["7", "cfg"],
+    "sampler": ["7", "sampler_name"],
+    "scheduler": ["7", "scheduler"],
+    "width": ["6", "width"],
+    "height": ["6", "height"]
+  },
+  "defaults": {"steps": 16, "cfg": 1.0, "sampler": "euler", "scheduler": "simple"},
+  "lora_chain": {"model_from": ["1", 0], "model_to": ["7", "model"]},
+  "output_node": "9",
+  "graph": {
+    "1": {"class_type": "UNETLoader", "inputs": {"unet_name": "{diffusion_model}", "weight_dtype": "default"}},
+    "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": "{text_encoder}", "type": "flux3", "device": "default"}},
+    "3": {"class_type": "VAELoader", "inputs": {"vae_name": "{vae}"}},
+    "4": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["2", 0]}},
+    "5": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["2", 0]}},
+    "6": {"class_type": "EmptyFlux2LatentImage", "inputs": {"width": 1024, "height": 1024, "batch_size": 1}},
+    "7": {"class_type": "KSampler", "inputs": {
+      "model": ["1", 0], "positive": ["4", 0], "negative": ["5", 0], "latent_image": ["6", 0],
+      "seed": 0, "steps": 16, "cfg": 1.0, "sampler_name": "euler", "scheduler": "simple", "denoise": 1.0}},
+    "8": {"class_type": "VAEDecode", "inputs": {"samples": ["7", 0], "vae": ["3", 0]}},
+    "9": {"class_type": "PreviewImage", "inputs": {"images": ["8", 0]}}
+  }
+}

@@ -14,16 +14,26 @@ def _wait():
 
 def list_models():
     """The image models the agent may use, their prompt style, defaults and LoRAs."""
-    out = []
+    out, unavailable = [], []
     for m in config.models().values():
+        try:
+            if comfy.missing_files(m["name"]):
+                unavailable.append(m["name"])
+                continue
+        except comfy.ComfyError:
+            pass  # ComfyUI not running: list everything
         tpl = comfy.load_template(m["name"])
         try:
             loras = comfy.loras(m["lora_folder"]) if m.get("lora_folder") else []
         except comfy.ComfyError:
             loras = []
-        out.append({"model": m["name"], "label": m["label"], "prompt_style": m.get("prompt_style", ""),
+        out.append({"model": m["name"], "label": m["label"], "best_for": m.get("best_for", ""),
+                    "prompt_style": m.get("prompt_style", ""),
                     "defaults": tpl["defaults"], "loras": loras})
-    return {"models": out, "comfyui_running": comfy.running()}
+    res = {"models": out, "comfyui_running": comfy.running()}
+    if unavailable:
+        res["not_installed"] = unavailable
+    return res
 
 
 def start_match(image, note=None):
@@ -70,9 +80,17 @@ def analyze_reference(run_id):
 def _settings(run, model, prompt, seed, width, height, steps, cfg, sampler, scheduler):
     if model not in config.models():
         raise runs.RunError(f"Unknown model '{model}'. Use one of: {', '.join(config.models())}.")
+    try:
+        missing = comfy.missing_files(model)
+    except comfy.ComfyError:
+        missing = []
+    if missing:
+        raise runs.RunError(f"Model '{model}' is not installed in ComfyUI (missing: {', '.join(missing)}). "
+                            "Call list_models for the ones that are.")
     if not prompt or not prompt.strip():
         raise runs.RunError("The prompt is empty.")
-    w, h = run["render_size"]
+    m = config.models()[model]
+    w, h = runs.render_size(*run["reference_size"], m.get("megapixels", 1.0), m.get("multiple", 64))
     return {"prompt": prompt.strip(), "seed": run["seed"] if seed is None else int(seed),
             "width": int(width or w), "height": int(height or h),
             "steps": steps, "cfg": cfg, "sampler": sampler, "scheduler": scheduler}
@@ -127,6 +145,9 @@ def _finish_attempt(run, item, wait_seconds):
         runs.update_attempt(run, item)
         return {"attempt": item["n"], "state": "failed", "error": st["message"]}
     _score(run, item, st)
+    if item["state"] != "done":
+        _report(run)
+        return {"attempt": item["n"], "state": "failed", "error": item["error"]}
     _critique(run, item)
     runs.touch(run)
     _report(run)
@@ -138,9 +159,23 @@ def _score(run, item, st):
     out = runs.path(run, "renders", f"{item['n']:02d}_{item['model']}.png")
     out.write_bytes(comfy.fetch(st["image"]))
     item["image"] = f"renders/{out.name}"
+    if _blank(out):
+        # Ideogram 4 answers a blocked prompt with a plain gray picture ("Image blocked by safety filter").
+        item["state"] = "failed"
+        item["error"] = ("The image model returned a blank gray picture: its safety filter blocked the prompt. "
+                         "Reword it (for Ideogram 4, a JSON caption is blocked far less often than plain text).")
+        runs.update_attempt(run, item)
+        return
     item["scores"] = scoring.compare(runs.path(run, "reference.png"), out)
     item["state"] = "done"
     runs.update_attempt(run, item)
+
+
+def _blank(path):
+    """True for an (almost) single-color picture, like a safety-filter placeholder."""
+    from PIL import Image, ImageStat
+    img = Image.open(path).convert("L").resize((64, 64))
+    return max(ImageStat.Stat(img).stddev) < 4
 
 
 def _critique(run, item):

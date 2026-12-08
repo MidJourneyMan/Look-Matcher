@@ -62,3 +62,56 @@ template = "comfy_templates/krea2_turbo.json"
 # LoRAs in ComfyUI's loras folder under this subfolder are offered for this model.
 lora_folder = "Krea"
 prompt_style = "Natural sentences, most important first: subject, medium, light, lens, color, texture. 40 to 120 words. No negative prompt (CFG 1)."
+best_for = "Photos and film photos, 3D renders, painterly illustration. Fast (8 steps)."
+# Render size: about this many megapixels, with the reference's aspect ratio, sides a multiple of this.
+megapixels = 1.0
+multiple = 64
+
+[[models]]
+name = "minimax_h3_image"
+label = "MiniMax-H3-Image"
+template = "comfy_templates/minimax_h3_image.json"
+lora_folder = "Hailuo"
+prompt_style = "A long, detailed English description of the finished picture, 100 to 250 words, in full sentences: medium and style first, then the subject, where things are in the picture, colors, light and texture. Text to show goes in quotes. No negative prompt (CFG 1)."
+best_for = "The widest range: photo, 3D, painting, illustration, pixel art, posters with text, dense detailed scenes. Biggest model; slower than Krea."
+megapixels = 4.0
+multiple = 32
+
+[[models]]
+name = "anima"
+label = "Anima"
+template = "comfy_templates/anima.json"
+prompt_style = "Start with 'masterpiece, best quality, score_7, safe,' then the medium and style (for example 'anime illustration, flat cel shading, sharp lines'), then the subject and the scene, in lowercase tags, sentences, or both; at least two descriptive sentences. A quality negative prompt is built in."
+best_for = "Anime, manga, cel-shaded and other 2D illustration, flat colors and line art. Not for photos or realism; no long text."
+megapixels = 1.0
+multiple = 64
+
+[[models]]
+name = "flux3_klein"
+label = "FLUX 3 Image Klein"
+template = "comfy_templates/flux3_klein.json"
+lora_folder = "FLUX"
+prompt_style = "Descriptive sentences, not keyword lists: the subject first, then the setting, light and camera, then medium and style. 40 to 150 words. No negative prompt (CFG 1)."
+best_for = "Photos and realistic scenes, product and editorial shots. Small and fast. Said to be weak at 2D illustration."
+megapixels = 1.0
+multiple = 16
+
+[[models]]
+name = "moss_image"
+label = "MOSS-Image"
+template = "comfy_templates/moss_image.json"
+lora_folder = "MOSS"
+prompt_style = "A detailed English caption in full sentences: medium and style, subject, where things are in the picture, colors, light. Text to show goes in quotes. A quality negative prompt is built in."
+best_for = "2D and 3D illustration, posters with text, rich backgrounds; follows the prompt closely."
+megapixels = 1.0
+multiple = 16
+
+[[models]]
+name = "ideogram4"
+label = "Ideogram 4"
+template = "comfy_templates/ideogram4.json"
+lora_folder = "Ideogram"
+prompt_style = "Best as a JSON caption (plain text also works but is blocked more often by its safety filter): {\"high_level_description\": one sentence, \"style_description\": {\"aesthetics\": ..., \"lighting\": ..., \"medium\": ..., \"art_style\": ... (or \"photo\": lens and settings, for photos), \"color_palette\": [\"#RRGGBB\", ...]}, \"compositional_deconstruction\": {\"background\": ..., \"elements\": [{\"type\": \"obj\", \"bbox\": [y_min, x_min, y_max, x_max], \"desc\": ...}, {\"type\": \"text\", \"bbox\": [...], \"text\": \"EXACT WORDS\", \"desc\": ...}]}}. Boxes are 0 to 1000 from the top-left corner: they place each thing exactly."
+best_for = "Graphic design, posters and typography, illustration, exact layouts (every element can be placed with a box)."
+megapixels = 1.0
+multiple = 16
