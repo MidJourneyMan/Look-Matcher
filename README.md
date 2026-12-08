@@ -18,16 +18,21 @@ with an NVIDIA RTX PRO 6000 (96 GB).
 1. **Read the reference.** A local vision model (Qwen4 35B-A3B in llama.cpp) describes the image:
    subject, medium, light, camera, palette, texture and layout, plus a first prompt. The scoring model
    gives a second opinion on the medium. The agent opens the image itself and corrects both.
-2. **Three first drafts.** The agent writes the same scene in three different media (for example: ink
-   comic, digital painting, 3D render) and renders them in one go. The medium decides a lot, so it starts
-   from the best of three. After every render it is told which medium the render reads as.
+2. **Three first drafts.** The vision model, looking at the image, writes the scene three times, each
+   opening with a different reading of the medium (for example: ink comic, digital painting, 3D render).
+   The agent corrects what does not match what it sees and renders all three in one go, each on two
+   seeds. The medium decides a lot, so it starts from the best of three. After every render it is told
+   which medium the render reads as.
 3. **Rounds.** Each render is scored against the reference and gets a written critique of the
    differences. The agent changes one or two things aimed at the biggest gap, always building on the
-   best attempt so far. When the layout is off, it re-renders the best prompt with new seeds. When the
-   score is stuck, it tries several clearly different prompts at once.
+   best attempt so far. When the layout is off, it re-renders the best prompt with new seeds. When a
+   render shows something the reference does not have (a hood, a crow), the vision model checks it and
+   the agent is told to take out the words that bring it. When the score is stuck, it tries several
+   clearly different prompts at once, or the same prompt on other models; one of them can be a corrected
+   prompt from the vision model, which checks the best prompt against the reference phrase by phrase.
 4. **Stop and hand back the recipe.** After at least 5 rounds, the run stops when the score reaches 85,
-   when 6 rounds bring no new best, or at 25 rounds or 45 minutes. The agent writes, in plain words,
-   what made the difference.
+   when 6 rounds bring no new best, or at 25 rounds or 45 minutes. From a best of 80, the agent may also
+   stop after 3 rounds without a gain. It writes, in plain words, what made the difference.
 
 Each run gets its own folder in `runs/`: the reference, every render, the scores, the agent's reasoning
 for every change, a live HTML report and the final recipe.
@@ -112,7 +117,7 @@ After the install, everything runs offline.
 path = "C:/path/to/your/ComfyUI"
 ```
 
-The Krea files then go into that ComfyUI's `models` folder, and Look Matcher starts that ComfyUI when
+The image model files then go into that ComfyUI's `models` folder, and Look Matcher starts that ComfyUI when
 it is not running. With `install.bat --skip-comfyui`, nothing is added to ComfyUI and you start it
 yourself.
 
@@ -197,6 +202,7 @@ hint. LoRAs in the model's `lora_folder` (inside ComfyUI's `loras` folder) are o
 
 The code in this repository is under the [Apache License 2.0](LICENSE).
 
-Model weights are not included and come under their own licenses: Krea 2 (Krea 2 Community License,
-see [krea/Krea-2-Turbo](https://huggingface.co/krea/Krea-2-Turbo)), Qwen4, SigLIP 2 and DINOv2.
+Model weights are not included and come under their own licenses: each image model (for example Krea 2,
+under the Krea 2 Community License, see [krea/Krea-2-Turbo](https://huggingface.co/krea/Krea-2-Turbo); read
+each model's page on Hugging Face before you use its images), Qwen4, SigLIP 2 and DINOv2.
 llama.cpp and ComfyUI are separate projects with their own licenses.
