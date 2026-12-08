@@ -8,6 +8,14 @@ import html
 from urllib.parse import quote
 
 ACCENT = "#f526c9"
+# One fixed color per image model, in config order (checked for dark-surface contrast and colorblind separation of
+# neighbours). Magenta stays reserved for "best". Every picture is also labeled, so color is never the only clue.
+MODEL_COLORS = {"krea2_turbo": "#338ced", "minimax_h3_image": "#e76624", "anima": "#00a888",
+                "flux3_klein": "#d28e05", "moss_image": "#9887ef", "ideogram4": "#0aac23"}
+
+
+def model_color(model):
+    return MODEL_COLORS.get(model, "#8d8a92")
 HOME = "https://julienai.art"
 TAGLINE = "Drop an image · get the prompt and the model that give you the closest result"
 
@@ -135,7 +143,7 @@ figure.best{border-left:2px solid var(--accent)}figure.best figcaption b{color:v
 .legend{display:flex;gap:18px;font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--mid);margin:0 0 6px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
 .legend i.l{border-radius:0;height:2px;width:16px;vertical-align:3px}
-#tip{position:fixed;pointer-events:none;background:var(--field);border:1px solid var(--accent);padding:8px;width:240px;
+#tip{position:fixed;pointer-events:none;background:var(--field);border:1px solid var(--accent);padding:8px;width:280px;
   font-size:12px;display:none;z-index:5;color:var(--mid)}
 #tip img{width:100%;display:block;margin-bottom:6px}#tip b{font-family:var(--mono);color:var(--ink)}
 
@@ -189,6 +197,39 @@ button:hover{border-color:var(--accent);color:var(--accent)}
 .round .rc .ph{width:150px;height:200px;display:flex;align-items:center;justify-content:center;border:1px dashed var(--hairline);color:var(--mid);font-family:var(--mono);font-size:11px}
 .round .rres{font-family:var(--mono);font-size:12px;font-weight:700;margin-top:.6rem;letter-spacing:.04em}
 .round .rres.up{color:var(--accent)}.round .rres.mid{color:var(--mid)}
+.status{font-family:var(--mono);font-size:12px;color:var(--mid);margin:.2rem 0 1.2rem;letter-spacing:.02em}
+.status.live{color:var(--ink)}.status.live::before{content:"● ";color:var(--accent)}
+.hero{display:grid;grid-template-columns:1fr 1fr;gap:.75rem;max-width:1100px}
+.hero figure{padding:0;border:0;background:none}.hero img{width:100%;display:block}
+.hero figcaption{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;padding-top:.5rem}
+.hero .score{font-family:var(--mono);font-size:2rem;font-weight:700;color:var(--accent);line-height:1}
+.hero .chip{font-family:var(--mono);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;border:1px solid;border-left-width:4px;padding:.2rem .5rem;color:var(--ink)}
+.hero .verdict{font-size:.8rem;color:var(--mid)}
+.legend .hint{margin-left:auto;text-transform:none;letter-spacing:0;font-size:11px}
+.journey{overflow-x:auto;background:var(--field);border:1px solid var(--hairline);padding:12px 14px 10px}
+.journey .jin{width:max-content}
+.spark path{fill:none;stroke:var(--accent);stroke-width:2}.spark circle{fill:var(--accent)}
+.spark text{fill:var(--accent);font-family:var(--mono);font-size:12px;font-weight:700}
+.jcols{display:flex}
+.jcol{width:92px;display:flex;flex-direction:column;align-items:center}
+.jn{font-family:var(--mono);font-size:10px;font-weight:700;color:var(--mid);letter-spacing:.08em;margin-bottom:4px}
+.jcells{display:flex;flex-direction:column;gap:4px;align-items:center;min-height:90px}
+.jt{display:block;width:62px;border-left:4px solid;opacity:.55;transition:opacity .15s}
+.jt img{width:100%;display:block}
+.jt.rb{width:74px;opacity:1}.jt:hover{opacity:1}
+.jt.best{outline:2px solid var(--accent);outline-offset:1px}
+.jt.ph{height:90px;border:1px dashed var(--hairline)}
+.jk{font-family:var(--mono);font-size:10px;color:var(--mid);margin-top:6px;text-align:center;line-height:1.3}
+.jg{font-family:var(--mono);font-size:13px;font-weight:700}.jg.up{color:var(--accent)}.jg.mid{color:var(--mid)}
+.bars{display:flex;flex-direction:column;gap:.35rem;max-width:720px}
+.mb{display:grid;grid-template-columns:11rem 1fr 3.5rem 2.5rem;align-items:center;gap:.6rem;font-size:.85rem}
+.mb .ml{font-family:var(--mono);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.mb .mbar{height:10px;background:var(--paper);border:1px solid var(--hairline)}.mb .mbar i{display:block;height:100%}
+.mb b{font-family:var(--mono)}.mb.win b{color:var(--accent)}.mb .mn{font-family:var(--mono);font-size:11px;color:var(--mid)}
+details.summary,details.more{margin-top:1rem}details.summary p,details.more p{color:var(--mid);font-size:.85rem;line-height:1.6;max-width:900px}
+#tip p{margin:.3rem 0 0;font-size:11px;line-height:1.4}
+.recipe .settings{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--mid);text-transform:none;letter-spacing:0}
+@media (max-width:700px){.hero{grid-template-columns:1fr}}
 .recipe{border-left:2px solid var(--accent);margin-bottom:.75rem}
 .recipe pre{font-size:14px;line-height:1.6;margin:.5rem 0 1rem}
 .kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.5rem}
