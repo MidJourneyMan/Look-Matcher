@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Look Matcher: one-page brief</title>
+<style>
+  @page { size: Letter; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #1d1a22; font-size: 9.6pt; line-height: 1.38;
+         -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .page { width: 8.5in; height: 11in; padding: 0.42in 0.5in 0.36in; display: flex; flex-direction: column; gap: 0.15in; overflow: hidden; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #1d1a22; padding-bottom: 6px; }
+  h1 { font-size: 25pt; margin: 0; letter-spacing: -0.5px; line-height: 1; }
+  .tag { font-size: 12pt; margin: 5px 0 0; font-weight: 600; }
+  .hw { text-align: right; font-size: 8.4pt; color: #4a4552; line-height: 1.45; }
+  .hw b { color: #1d1a22; }
+  .top { display: grid; grid-template-columns: 3.45in 1fr; gap: 0.22in; }
+  .hero { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .hero img { width: 100%; height: 2.45in; object-fit: cover; display: block; border-radius: 3px; }
+  .cap { font-size: 8pt; color: #4a4552; margin-top: 4px; }
+  .cap b { color: #1d1a22; }
+  .score { display: inline-block; background: #f526c9; color: #fff; font-weight: 700; border-radius: 3px; padding: 0 5px; }
+  h2 { font-size: 10.5pt; margin: 0 0 3px; text-transform: uppercase; letter-spacing: 0.6px; }
+  p { margin: 0 0 7px; }
+  ol { margin: 0 0 6px; padding-left: 16px; }
+  li { margin-bottom: 2px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .stat { border: 1px solid #d9d4df; border-radius: 4px; padding: 6px 8px; }
+  .stat .n { font-size: 19pt; font-weight: 700; line-height: 1.05; }
+  .stat .l { font-size: 8pt; color: #4a4552; }
+  .pairs { display: grid; grid-template-columns: 1.55fr 1fr 1.55fr; gap: 0.16in; }
+  .pair .imgs { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+  .pair img { width: 100%; height: 1.12in; object-fit: cover; display: block; border-radius: 2px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25in; }
+  .models { font-size: 8.6pt; }
+  .models span { white-space: nowrap; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 3px; vertical-align: 0; }
+  footer { margin-top: auto; border-top: 1px solid #d9d4df; padding-top: 5px; font-size: 7.6pt; color: #4a4552; display: flex; justify-content: space-between; gap: 12px; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <div>
+      <h1>Look Matcher</h1>
+      <p class="tag">Drop an image. Get the prompt and the model that give you the closest result.</p>
+    </div>
+    <div class="hw">
+      Built and run on a <b>Dell Pro Max T2</b><br>
+      with an <b>NVIDIA RTX PRO 6000 (96 GB)</b><br>
+      Agent: <b>PPLX 27B</b>, Perplexity Portable Computer, Local mode
+    </div>
+  </header>
+
+  <div class="top">
+    <div>
+      <div class="hero">
+        <img src="img/poster_ref.jpg" alt="Reference: an 1890s lithograph poster">
+        <img src="img/poster_best.jpg" alt="Best match made by Look Matcher">
+      </div>
+      <div class="cap"><b>Left:</b> the reference, an 1890s poster. <b>Right:</b> the best match, <span class="score">85.0</span>
+        after 15 rounds. PPLX 27B tested several models on it and kept Ideogram 4, a model made for posters and lettering.</div>
+    </div>
+    <div>
+      <h2>The problem</h2>
+      <p>You have an image whose look you love: a photo, a print, a poster, an odd AI picture. Recreating that
+        look with an image model means guessing the words, the model and the settings, then trying again for hours.</p>
+      <h2>What Look Matcher does</h2>
+      <p>You give Perplexity the image. PPLX 27B, running locally, takes over: it writes prompts, picks among six
+        open image models, renders, reads the scores and critiques, and keeps adjusting until the look matches.
+        It hands back the exact recipe: prompt, model, settings, and a ComfyUI workflow ready to load,
+        plus a visual report of how it got there.</p>
+      <h2>Who makes the decisions</h2>
+      <p>PPLX 27B decides everything, through MCP tools and a skill. The tools only render, measure and keep records.
+        Nothing is trained or fine-tuned, and no cloud service is used.</p>
+    </div>
+  </div>
+
+  <div class="cols">
+    <div>
+      <h2>How a run works</h2>
+      <ol>
+        <li><b>Read the image.</b> A local vision model (Qwen4 35B-A3B) describes the subject, medium, light, colors
+          and layout, and writes three first drafts in different media.</li>
+        <li><b>Render and score.</b> Each render is scored from 0 to 100 against the reference, on content, style,
+          color and composition (SigLIP 2, DINOv2 and color statistics), with a written critique.</li>
+        <li><b>Adjust.</b> The agent fixes the biggest gap, tests new seeds, tries other models, and checks that it
+          isn't adding things the reference doesn't have.</li>
+        <li><b>Stop.</b> It stops at 85, or when the score stops improving, and explains what made the difference.</li>
+      </ol>
+    </div>
+    <div>
+      <h2>Why this machine</h2>
+      <p>Every round uses three large models: PPLX 27B in Perplexity, the image model in ComfyUI, and the 35B
+        vision model. Together they take about <b>86 GB of GPU memory</b>. The RTX PRO 6000's 96 GB keeps all
+        three loaded at once, so nothing has to be unloaded and reloaded between steps.
+        A full match takes 12 minutes at the median, entirely on the desk.</p>
+      <h2>The six image models</h2>
+      <p class="models">
+        <span><i class="dot" style="background:#338ced"></i>Krea 2 Turbo</span> &nbsp;
+        <span><i class="dot" style="background:#e76624"></i>MiniMax-H3-Image</span> &nbsp;
+        <span><i class="dot" style="background:#0aac23"></i>Ideogram 4</span> &nbsp;
+        <span><i class="dot" style="background:#9887ef"></i>MOSS-Image</span> &nbsp;
+        <span><i class="dot" style="background:#00a888"></i>Anima</span> &nbsp;
+        <span><i class="dot" style="background:#d28e05"></i>FLUX 3 Image Klein</span>
+      </p>
+    </div>
+  </div>
+
+  <div>
+    <h2>Results on a 15-image benchmark</h2>
+    <div class="stats">
+      <div class="stat"><div class="n">78</div><div class="l">median best score: "close, with small visible differences"</div></div>
+      <div class="stat"><div class="n">12 of 15</div><div class="l">images scored 75 or more, from photos to pixel art and AI images</div></div>
+      <div class="stat"><div class="n">5 models</div><div class="l">won at least one image each: the agent's model choice matters</div></div>
+      <div class="stat"><div class="n">93 / 15</div><div class="l">for scale: the same prompt with a new seed scores 93, an unrelated image 15</div></div>
+    </div>
+  </div>
+
+  <div class="pairs">
+    <div class="pair">
+      <div class="imgs"><img src="img/landscape_ref.jpg" alt="Reference photo"><img src="img/landscape_best.jpg" alt="Best match"></div>
+      <div class="cap">Landscape photo: <span class="score">86.5</span> on Krea 2 Turbo, 5 rounds</div>
+    </div>
+    <div class="pair">
+      <div class="imgs"><img src="img/cartoon_ref.jpg" alt="Reference cartoon"><img src="img/cartoon_best.jpg" alt="Best match"></div>
+      <div class="cap">Cartoon: <span class="score">84.1</span> on MiniMax-H3</div>
+    </div>
+    <div class="pair">
+      <div class="imgs"><img src="img/watercolor_ref.jpg" alt="Reference watercolor"><img src="img/watercolor_best.jpg" alt="Best match"></div>
+      <div class="cap">Watercolor: <span class="score">80.8</span> on Krea 2 Turbo, 13 rounds</div>
+    </div>
+  </div>
+
+  <footer>
+    <span>Open source, Apache 2.0 · github.com/MidJourneyMan/Look-Matcher · Windows 11, NVIDIA GPU, one install script</span>
+    <span>Each pair: reference left, best match right. Reference images: public domain or CC0.</span>
+  </footer>
+
+</div>
+</body>
+</html>

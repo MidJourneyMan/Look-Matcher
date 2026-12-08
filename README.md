@@ -60,8 +60,8 @@ images):
 
 - The median best match scores 78: "close, with small visible differences". 12 of the 15 score 75 or
   more, and 2 reach the 85 target (a landscape photo and an 1890s poster).
-- Every model won at least one image: Krea 2 Turbo 8, MiniMax-H3 3, MOSS 2, Ideogram 4 1 (the
-  poster), Anima 1 (the pixel art).
+- Five of the six models won at least one image: Krea 2 Turbo 8, MiniMax-H3 3, MOSS 2, Ideogram 4 1
+  (the poster), Anima 1 (the pixel art).
 - A run takes 12 minutes at the median (4 to 35).
 - Hardest so far: watercolor, the 3D render and a painted figure (73 to 75).
 
