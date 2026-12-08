@@ -255,7 +255,7 @@ def build(run_id):
             + f'</div>{_reads(s)}<p class="why">{_e(a.get("reasoning"))}</p>'
             f'<details><summary>prompt and settings</summary><p>{_e(st["prompt"])}</p>'
             f'<p>{_e(config.models().get(a["model"], {}).get("label", a["model"]))} · seed {st.get("seed")} · '
-            f'{st.get("steps")} steps · CFG {st.get("cfg")} · {_e(st.get("sampler"))}/{_e(st.get("scheduler"))} · '
+            f'{st.get("steps")} steps · CFG {st.get("cfg")} · {_e("/".join(str(x) for x in (st.get("sampler"), st.get("scheduler")) if x))} · '
             f'{st.get("width")}×{st.get("height")}{" · " + _e(loras) if loras else ""}</p>'
             + (f'<p>Critique: {_e(crit)}</p>' if crit else "") + "</details></div></div>")
     out.append("</div>")
