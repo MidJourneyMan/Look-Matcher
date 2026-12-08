@@ -54,6 +54,8 @@ Call `list_models` once. Each model has a `best_for` line and a `prompt_style`: 
 Ideogram 4 was far ahead on a vintage poster, FLUX 3 Klein on neon line art, Krea 2 on a landscape photo).
 
 The first idea decides the whole run, and the medium and the model most of all:
+If `start_match` returns `first_drafts` (written by the vision model while looking at the image), start from
+those: correct anything that does not match what you see, then use them as the three drafts below.
 1. **Three media.** One `try_variants` call with three first drafts, each opening with a **different medium**
    taken from `medium_guess` and the description (for example "a comic book illustration with black ink outlines
    and flat colors", "a digital painting", "a 3D render"), on the model whose `best_for` fits best. Keep the

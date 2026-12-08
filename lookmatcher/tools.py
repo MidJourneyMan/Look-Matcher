@@ -59,6 +59,17 @@ def start_match(image, note=None):
                         f"scoring model's guesses ({'; '.join(out['medium_guess'])}) and the description's medium; "
                         "they can disagree, so test them rather than pick one. Keep the subject and layout the same "
                         "in all three.")
+    if config.load()["match"].get("vision_drafts"):
+        try:
+            d = vision.drafts(ref, [m for m, _ in guess])
+        except Exception:
+            d = []
+        if len(d) == 3:
+            out["first_drafts"] = d
+            out["next_step"] = ("first_drafts holds three prompts written by the vision model while looking at the image. "
+                                "Open the reference, correct anything in them that does not match what you see (who, "
+                                "what is on the head, objects, left and right), then call try_variants(run_id, prompts="
+                                "[the three corrected drafts], reasoning).")
     return out
 
 
@@ -295,7 +306,13 @@ def try_variants(run_id, prompts, reasoning, model=None, seed=None, cfg=None, st
                       "sampler": bs.get("sampler"), "scheduler": bs.get("scheduler"),
                       "loras": (base.get("loras") if bs else []) if loras is None or models else loras,
                       "reasoning": f"Variant {k} of {len(prompts)}" + (f" ({m})" if models else "") + f". {reasoning}"})
-    items, top, table = _batch(run, specs)
+    extra = max(1, int(config.load()["match"].get("seeds_per_variant", 1))) - 1
+    if extra:  # each variant on more seeds: more evidence per decision, less luck
+        rng = random.Random(run["seed"])
+        more = [dict(sp, seed=rng.randrange(1, 2**31), reasoning=sp["reasoning"] + f" (seed {k + 2})")
+                for sp in specs for k in range(extra)]
+        specs = [x for sp in specs for x in [sp] + [m for m in more if m["prompt"] == sp["prompt"] and m["model"] == sp["model"]]]
+    items, top, table = _batch(run, specs, budget=80 * (extra + 1))
     for row, sp in zip(table, specs):
         row["model"] = sp["model"]
         row["prompt_start"] = sp["prompt"][:120]

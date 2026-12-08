@@ -48,6 +48,11 @@ minutes = 45
 plateau_rounds = 3
 # Rounds without any new best score before the run stops (after min_rounds).
 stall_rounds = 6
+# Experiments (off by default, measured on the benchmark before they become the default):
+# the vision model, which sees the image, writes the three first drafts for the agent to correct;
+vision_drafts = false
+# every variant in try_variants is also rendered with this many seeds (1 = only the run's seed).
+seeds_per_variant = 1
 
 [report]
 # Open the run's live report in the browser when a run starts. It updates after every attempt.

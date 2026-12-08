@@ -167,6 +167,28 @@ def fields(text):
     return out
 
 
+DRAFTS = """Write three prompts for a text-to-image model that would recreate this exact image.
+Each prompt opens with a different reading of the medium; use these guesses as a starting point: {media}.
+In every prompt, describe exactly what is there, not what is usual for this kind of picture:
+- the subject: who or what, gender and age if a person, hair, face, and what is on the head (bald, hair, hat, hood),
+- clothing and objects, with their shapes and colors; when unsure what something is, describe its shape and color,
+- where everything is, as "on the left of the picture", "in the center", "at the bottom", and how big,
+- the background, the light, the main colors, the texture (lines, grain, brush strokes, flat color).
+Never mention things that are not in the image, and never write "no ..." or "without ...".
+Write 60 to 120 words per prompt, most important first. Answer with exactly these lines:
+DRAFT 1: ...
+DRAFT 2: ...
+DRAFT 3: ..."""
+
+
+def drafts(path, media):
+    """Three first-draft prompts, written by the model that sees the image."""
+    import re
+    text = ask([path], DRAFTS.format(media="; ".join(media)), max_tokens=1200)
+    parts = re.split(r"(?im)^\s*\**\s*draft\s*[123]\s*\**\s*:", text)
+    return [" ".join(x.split()) for x in parts[1:4] if x.strip()]
+
+
 def describe(path):
     text = ask([path], DESCRIBE)
     return {"text": text, **fields(text)}
