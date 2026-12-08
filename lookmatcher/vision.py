@@ -14,7 +14,7 @@ from . import config
 
 DESCRIBE = """Describe how to recreate the look of this image with a text-to-image model. Be specific and concrete.
 Answer with exactly these lines:
-SUBJECT: what is shown, in one or two sentences
+SUBJECT: what is shown, in one or two sentences. For a person or creature, also say what is on the head (bald, hair, hat, hood, helmet) and what the face looks like
 MEDIUM: first say what you see up close: drawn outlines around shapes (ink or pen lines)? hatching? flat or shaded color? visible brush strokes? photographic detail? Then name the medium: photo, film photo, 3D render, digital painting, oil painting, watercolor, comic or graphic-novel ink illustration with flat colors, anime, vector illustration, ink drawing, print (woodblock, screen print, etching), pixel art, etc., and how sure you are
 LIGHTING: direction, hardness, color temperature, key light sources
 CAMERA: focal length guess, depth of field, camera angle, distance (or the drawing's point of view)

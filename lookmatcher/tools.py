@@ -292,8 +292,11 @@ def _summary(run, item):
     if ref_m:
         out["medium"] = (f"The scoring model reads this render as {ren_m[0][0]} ({ren_m[0][1]}%), and the reference "
                          f"as {ref_m[0][0]} ({ref_m[0][1]}%), then {ref_m[1][0]} ({ref_m[1][1]}%).")
+    _absent(run, _not_in_reference(item.get("critique")))
+    seen_here = _check_render(run, item)
     flagged = _flagged(run, item["n"])
     extra = [x for x in _not_in_reference(item.get("critique")) if x in flagged]
+    extra += [x for x in seen_here if x not in extra]
     if extra:
         out["not_in_reference"] = (f"This render shows {', '.join(extra)}; the reference has none (checked). Do not write "
                                    "'no ...': the image model has no negative prompt, and naming a thing can draw it. "
@@ -361,14 +364,44 @@ def _absent(run, things):
 
 
 def _flagged(run, upto):
-    """{thing: how many critiques flagged it} for attempts up to `upto`, only things the reference really lacks."""
+    """{thing: in how many renders} for attempts up to `upto`, only things the reference really lacks.
+    Counts critique flags, and direct checks of renders (see _check_render), whichever is higher."""
     count = {}
     for a in runs.attempts(run):
         if a["n"] <= upto:
             for x in _not_in_reference(a.get("critique")):
                 count[x] = count.get(x, 0) + 1
     keep = set(_absent(run, list(count)))
-    return {x: c for x, c in count.items() if x in keep}
+    out = {x: c for x, c in count.items() if x in keep}
+    seen = {}
+    for n, things in run.get("render_has", {}).items():
+        if int(n) <= upto:
+            for x in things:
+                seen[x] = seen.get(x, 0) + 1
+    for x, c in seen.items():
+        out[x] = max(out.get(x, 0), c)
+    return out
+
+
+def _check_render(run, item):
+    """Ask, for this render, about each thing the reference is known not to have ('Is there a hood?').
+    The critique often misses these; a direct yes/no question does not. Remembered per attempt."""
+    absent = [x for x, no in run.get("absent_check", {}).items() if no]
+    has = run.setdefault("render_has", {})
+    key = str(item["n"])
+    if not absent or key in has:
+        return has.get(key, [])
+    found = []
+    for th in absent[:6]:
+        q = f"Look only at this image. Is there {'an' if th[0] in 'aeiou' else 'a'} {th} in it? Answer with one word: yes or no."
+        try:
+            if vision.ask([runs.path(run, item["image"])], q, max_tokens=5).strip().lower().startswith("yes"):
+                found.append(th)
+        except Exception:
+            return []
+    has[key] = found
+    runs.save(run)
+    return found
 
 
 def _asked_for(run, prompt, things):
@@ -417,7 +450,7 @@ def _tip(run, prog):
     if asked:
         return (f"The best prompt (#{b['n']}) mentions {', '.join(asked)}, which the reference does not have (checked). "
                 "Delete every mention, 'no ...' included; nothing else will fix the content.")
-    stubborn = [x for x, c in flagged.items() if c >= 3]
+    stubborn = [x for x, c in flagged.items() if c >= 2]
     if stubborn:
         return (f"The image model keeps adding {', '.join(stubborn)} on its own (in {max(flagged[x] for x in stubborn)} "
                 "renders), though the reference has none. Some word in the prompt brings it along (a character type "
