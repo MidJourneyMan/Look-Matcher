@@ -230,6 +230,14 @@ details.summary,details.more{margin-top:1rem}details.summary p,details.more p{co
 #tip p{margin:.3rem 0 0;font-size:11px;line-height:1.4}
 .recipe .settings{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--mid);text-transform:none;letter-spacing:0}
 @media (max-width:700px){.hero{grid-template-columns:1fr}}
+#lb{position:fixed;inset:0;z-index:200;background:rgba(5,3,5,.96);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;cursor:zoom-out}
+#lb[hidden]{display:none}
+#lb .lbin{display:flex;gap:16px;justify-content:center;max-width:96vw}
+#lb figure{margin:0;padding:0;border:0;background:none}
+#lb img{max-height:78vh;max-width:46vw;display:block;object-fit:contain}
+#lb figcaption{font-family:var(--mono);font-size:12px;color:var(--mid);padding-top:6px}#lb figcaption b{color:var(--accent);font-size:16px}
+#lbwhy{max-width:1000px;color:var(--ink);font-size:.85rem;line-height:1.5;margin:10px 0 0;text-align:center}
+#lb .lbnav{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--mid);margin-top:6px}
 .recipe{border-left:2px solid var(--accent);margin-bottom:.75rem}
 .recipe pre{font-size:14px;line-height:1.6;margin:.5rem 0 1rem}
 .kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.5rem}

@@ -100,6 +100,15 @@ document.querySelectorAll('.wipe').forEach(w=>{const t=w.querySelector('.top'),b
  const set=p=>{t.style.clipPath='inset(0 '+(100-p)+'% 0 0)';b.style.left=p+'%'};
  w.addEventListener('mousemove',e=>{const r=w.getBoundingClientRect();set(Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100)))});
  w.addEventListener('mouseleave',()=>set(0));});
+const lb=document.getElementById('lb'),order=[...document.querySelectorAll('.jt[data-n]')].map(e=>e.dataset.n);let cur=-1;
+const show=i=>{cur=(i+order.length)%order.length;const n=order[cur],a=data[n];
+ document.getElementById('lbimg').src=a.img;
+ document.getElementById('lbcap').innerHTML='<b>'+a.total.toFixed(1)+'</b> · #'+n+' · round '+a.round+' · '+a.model;
+ document.getElementById('lbwhy').textContent=a.why;lb.hidden=false;tip.style.display='none'};
+document.querySelectorAll('.jt[data-n]').forEach(el=>el.addEventListener('click',e=>{e.preventDefault();show(order.indexOf(el.dataset.n))}));
+lb.addEventListener('click',()=>{lb.hidden=true});
+addEventListener('keydown',e=>{if(lb.hidden)return;if(e.key==='Escape')lb.hidden=true;
+ if(e.key==='ArrowRight')show(cur+1);if(e.key==='ArrowLeft')show(cur-1)});
 document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',()=>{
  navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent);b.textContent='Copied'}));
 """
@@ -189,7 +198,7 @@ def _journey(run, best):
                 used.append(a["model"])
     legend = "".join(f'<span><i style="background:{theme.model_color(m)}"></i>{_e(_label(m))}</span>' for m in used)
     return (f'<h2>How it got there</h2><div class="legend">{legend}<span class="hint">hover a picture for the reason · '
-            f'click to open</span></div><div class="journey"><div class="jin">{spark}<div class="jcols">{"".join(cols)}</div></div></div>')
+            f'click to see it big</span></div><div class="journey"><div class="jin">{spark}<div class="jcols">{"".join(cols)}</div></div></div>')
 
 
 def _model_bars(items, best):
@@ -270,9 +279,16 @@ def build(run_id):
                'described the reference and critiqued each render. ComfyUI rendered every image on this PC. Scores: '
                'SigLIP 2 and DINOv2 embeddings, color histograms, layout grid.</p></details>')
 
-    data = {a["n"]: {"thumb": thumbs.get(a["n"]) or _thumb(run, a["image"]), "total": a["scores"]["total"],
-                     "model": _e(_label(a["model"])), "why": _e(_why(a))[:320]} for a in runs.scored(run)}
-    out.append(f'<div id="tip"></div><script type="application/json" id="att-data">{json.dumps(data)}</script>'
+    rnd = {a["n"]: i for i, g in enumerate(_groups(run), 1) for a in g}
+    data = {a["n"]: {"thumb": thumbs.get(a["n"]) or _thumb(run, a["image"]), "img": a["image"], "round": rnd.get(a["n"]),
+                     "total": a["scores"]["total"], "model": _e(_label(a["model"])), "why": _why(a)[:900]}
+            for a in runs.scored(run)}
+    viewer = ('<div id="lb" hidden><div class="lbin"><figure><img src="reference.png" alt="reference">'
+              '<figcaption>Reference</figcaption></figure><figure><img id="lbimg" alt="render"><figcaption id="lbcap">'
+              '</figcaption></figure></div><p id="lbwhy"></p><p class="lbnav">← → browse · Esc or click to close</p></div>')
+    blob = json.dumps(data).replace("</", "<\\/")  # a "</script>" inside a reason must not end the block
+    out.append(f'<div id="tip"></div>{viewer}<script type="application/json" id="att-data">'
+               f'{blob}</script>'
                f"<script>{JS}</script></main>{theme.footer()}</body></html>")
     path = runs.path(run, "report.html")
     tmp = path.with_suffix(".tmp")
