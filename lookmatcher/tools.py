@@ -415,9 +415,8 @@ def _absent(run, things):
     out, changed = [], False
     for th in things:
         if th not in checked:
-            q = f"Look only at this image. Is there {'an' if th[0] in 'aeiou' else 'a'} {th} in it? Answer with one word: yes or no."
             try:
-                checked[th] = vision.ask([runs.path(run, "reference.png")], q, max_tokens=5).strip().lower().startswith("no")
+                checked[th] = not vision.has(runs.path(run, "reference.png"), th)
             except Exception:
                 continue
             changed = True
@@ -428,24 +427,52 @@ def _absent(run, things):
     return out
 
 
-def _flagged(run, upto):
-    """{thing: in how many renders} for attempts up to `upto`, only things the reference really lacks.
-    Counts critique flags, and direct checks of renders (see _check_render), whichever is higher."""
+def _flagged(run, upto, after=0):
+    """{thing: in how many renders} for attempts after `after` up to `upto`, only things the reference really
+    lacks. Counts critique flags, and direct checks of renders (see _check_render), whichever is higher."""
     count = {}
     for a in runs.attempts(run):
-        if a["n"] <= upto:
+        if after < a["n"] <= upto:
             for x in _not_in_reference(a.get("critique")):
                 count[x] = count.get(x, 0) + 1
     keep = set(_absent(run, list(count)))
     out = {x: c for x, c in count.items() if x in keep}
     seen = {}
     for n, things in run.get("render_has", {}).items():
-        if int(n) <= upto:
+        if after < int(n) <= upto:
             for x in things:
                 seen[x] = seen.get(x, 0) + 1
     for x, c in seen.items():
         out[x] = max(out.get(x, 0), c)
+    # 'three figures' is absent when the reference has five: a count, not a thing to remove. ('dragon head' stays,
+    # though the reference has a head.)
+    for x in [x for x in out if x.split()[0] in NUMBER_WORDS and " " in x]:
+        if not _absent(run, [x.split(maxsplit=1)[1]]):
+            out.pop(x)
+    # Something "absent" that nearly every render shows is most likely in the reference after all: ask again.
+    checks = sum(1 for n in run.get("render_has", {}) if after < int(n) <= upto)
+    for x in [x for x, c in out.items() if c >= 4 and c >= 0.7 * max(checks, c)]:
+        if _recheck(run, x):
+            out.pop(x)
     return out
+
+
+def _recheck(run, thing):
+    """True if a second, looser look finds `thing` in the reference after all (then it is no longer absent)."""
+    done = run.setdefault("absent_recheck", {})
+    if thing not in done:
+        try:
+            done[thing] = vision.has(runs.path(run, "reference.png"), thing, votes=5, loose=True)
+        except Exception:
+            return False
+        if done[thing]:
+            run.setdefault("absent_check", {})[thing] = False
+        runs.save(run)
+    return done[thing]
+
+
+NUMBER_WORDS = {"two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "several", "many", "multiple",
+                *map(str, range(2, 21))}
 
 
 def _check_render(run, item):
@@ -458,9 +485,8 @@ def _check_render(run, item):
         return has.get(key, [])
     found = []
     for th in absent[:6]:
-        q = f"Look only at this image. Is there {'an' if th[0] in 'aeiou' else 'a'} {th} in it? Answer with one word: yes or no."
         try:
-            if vision.ask([runs.path(run, item["image"])], q, max_tokens=5).strip().lower().startswith("yes"):
+            if vision.has(runs.path(run, item["image"]), th):
                 found.append(th)
         except Exception:
             return []
@@ -539,10 +565,12 @@ def _tip(run, prog):
     if asked:
         return (f"The best prompt (#{b['n']}) mentions {', '.join(asked)}, which the reference does not have (checked). "
                 "Delete every mention, 'no ...' included; nothing else will fix the content.")
-    stubborn = [x for x, c in flagged.items() if c >= 2]
+    # Only what still comes back in the last 6 renders: an early hood must not hide every later tip.
+    recent = _flagged(run, items[-1]["n"], after=items[-7]["n"]) if len(items) > 6 else flagged
+    stubborn = [x for x, c in recent.items() if c >= 2]
     if stubborn:
-        return (f"The image model keeps adding {', '.join(stubborn)} on its own (in {max(flagged[x] for x in stubborn)} "
-                "renders), though the reference has none. Some word in the prompt brings it along (a character type "
+        return (f"The image model keeps adding {', '.join(stubborn)} on its own (in {max(recent[x] for x in stubborn)} "
+                "of the last renders), though the reference has none. Some word in the prompt brings it along (a character type "
                 "like 'lich', 'wizard', 'monk' or a garment like 'cloak'): call try_variants with 3 prompts that "
                 "replace those words with plain descriptions and state what is there instead, early.")
     if _mirrored(b) and since >= 1:
@@ -561,10 +589,32 @@ def _tip(run, prog):
         return ("Composition is the weakest part, and the seed decides much of the layout: call "
                 "try_seeds(run_id) to render the best prompt with 4 new seeds and keep the best one.")
     if prog["plateau"] and since >= 3:
-        return ("The score is stuck. Call try_variants(run_id, prompts, reasoning) with 3 clearly different "
-                "rewrites of the best prompt (for example: lead with the medium; lead with the layout and sizes; "
-                "much shorter), instead of changing one word at a time.")
+        tip = ("The score is stuck. Call try_variants(run_id, prompts, reasoning) with 3 clearly different "
+               "rewrites of the best prompt (for example: lead with the medium; lead with the layout and sizes; "
+               "much shorter), instead of changing one word at a time.")
+        chk = _prompt_check(run, b)
+        if chk and chk["fixed_prompt"]:
+            tip = ("The score is stuck. The vision model checked the best prompt against the reference. "
+                   f"Wrong for the reference: {chk['wrong'] or 'none'}. Missing: {chk['missing'] or 'none'}. "
+                   "Call try_variants(run_id, prompts, reasoning) with 3 prompts: this corrected prompt as is, "
+                   f"\"{chk['fixed_prompt']}\"; and 2 clearly different rewrites of your own (for example: lead with "
+                   "the medium; lead with the layout and sizes). The check can be wrong too (it may drop a "
+                   "feature the reference has): the scores decide which prompt to keep.")
+        return tip
     return None
+
+
+def _prompt_check(run, b):
+    """vision.check_prompt on the best prompt, once per best attempt (remembered in the run)."""
+    done = run.setdefault("prompt_check", {})
+    key = str(b["n"])
+    if key not in done:
+        try:
+            done[key] = vision.check_prompt(runs.path(run, "reference.png"), b["settings"]["prompt"])
+        except Exception:
+            return None
+        runs.save(run)
+    return done[key]
 
 
 def status(run_id=None):

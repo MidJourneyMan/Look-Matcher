@@ -142,11 +142,12 @@ def _image_part(path, side=896):
     return {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()}}
 
 
-def ask(images, prompt, max_tokens=900):
+def ask(images, prompt, max_tokens=900, cache=True):
     if start(wait_seconds=0) != "ready":
         raise VisionError("The vision model is still loading. Call again in a minute.")
     body = {"messages": [{"role": "user", "content": [*map(_image_part, images), {"type": "text", "text": prompt}]}],
-            "max_tokens": max_tokens, "temperature": 0.2, "chat_template_kwargs": {"enable_thinking": False}}
+            "max_tokens": max_tokens, "temperature": 0.2, "chat_template_kwargs": {"enable_thinking": False},
+            "cache_prompt": cache}
     req = urllib.request.Request(_base() + "/v1/chat/completions", json.dumps(body).encode(),
                                  {"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=180) as r:
@@ -179,6 +180,41 @@ Write 60 to 120 words per prompt, most important first. Answer with exactly thes
 DRAFT 1: ...
 DRAFT 2: ...
 DRAFT 3: ..."""
+
+
+CHECK = """This image is the REFERENCE. Below is a prompt someone wrote to recreate it with a text-to-image model.
+Check the prompt against the image, phrase by phrase. Look at the image itself, not at what is usual for this kind of picture.
+List every phrase that is WRONG for this image: wrong size or thickness, wrong count, wrong position, wrong color or brightness,
+wrong kind of brush strokes or lines, things the image does not have, and anything the prompt asks to avoid that the image does have.
+Then list what the prompt MISSES that matters most for the look.
+Answer with exactly these lines:
+WRONG: each wrong phrase in quotes, then -> what the image shows instead; separate items with " | " (or "none")
+MISSING: up to three things the image shows that the prompt does not say, separated by " | " (or "none")
+FIXED PROMPT: the same prompt with every wrong phrase corrected and the missing things added, same length or a little longer. Never write "no ..." or "without ...".
+
+PROMPT: {prompt}"""
+
+
+def has(path, thing, votes=3, loose=False):
+    """True if the image shows `thing`: a yes/no question asked `votes` times, the majority wins (one answer
+    alone is sometimes wrong). loose: also counts it when small, hidden, stylized or loosely painted."""
+    q = (f"Does this image show any {thing}, even small, partly hidden, stylized or loosely painted? "
+         "Answer with one word: yes or no." if loose else
+         f"Look only at this image. Is there {'an' if thing[0] in 'aeiou' else 'a'} {thing} in it? "
+         "Answer with one word: yes or no.")
+    yes = 0
+    for i in range(votes):
+        yes += ask([path], q, max_tokens=5, cache=False).strip().lower().startswith("yes")
+        if yes * 2 > votes or (i + 1 - yes) * 2 > votes:
+            break
+    return yes * 2 > votes
+
+
+def check_prompt(reference, prompt):
+    """What in a prompt is wrong for the reference, what it misses, and a corrected prompt."""
+    f = fields(ask([reference], CHECK.format(prompt=prompt), max_tokens=900))
+    return {"wrong": f.get("wrong", ""), "missing": f.get("missing", ""),
+            "fixed_prompt": f.get("fixed prompt", "").strip().strip('"')}
 
 
 def drafts(path, media):
