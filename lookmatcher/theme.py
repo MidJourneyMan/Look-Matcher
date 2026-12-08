@@ -169,6 +169,26 @@ button:hover{border-color:var(--accent);color:var(--accent)}
 .now div:not(.now-title){display:grid;grid-template-columns:9rem 1fr;gap:.75rem;padding:.3rem 0;border-top:1px solid var(--hairline)}
 .now span{font-family:var(--mono);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--mid);padding-top:2px}
 .now b{font-weight:500;font-size:.9rem;line-height:1.45}
+.plan{list-style:none;display:flex;flex-wrap:wrap;gap:.4rem;padding:0;margin:.4rem 0 0}
+.plan li{font-family:var(--mono);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;padding:.5rem .8rem;
+  background:var(--field);border:1px solid var(--hairline);color:var(--mid)}
+.plan li i{font-style:normal;margin-right:.4rem}
+.plan li.done{color:var(--ink)}.plan li.done i{color:var(--mid)}
+.plan li.now{color:var(--on-accent);background:var(--accent);border-color:var(--accent)}
+.plan li.later{opacity:.5}.plan li.skip{opacity:.6}
+.round{background:var(--field);border:1px solid var(--hairline);padding:14px 18px;margin-bottom:.75rem}
+.round .rh{font-weight:700;font-size:1rem}.round .rh span{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);margin-right:.8rem}
+.round .rwhy{font-size:.85rem;color:var(--mid);margin:.4rem 0 .7rem;line-height:1.5}
+.round .rcells{display:flex;flex-wrap:wrap;gap:.6rem}
+.round .rc{width:150px;padding:0;background:none;border:0}
+.round .rc img{width:150px;display:block;border:1px solid var(--hairline)}
+.round .rc.best img{border:2px solid var(--accent)}
+.round .rc figcaption{font-size:11px;padding-top:4px;line-height:1.4}.round .rc figcaption b{font-size:14px;color:var(--ink)}
+.round .rc.best figcaption b{color:var(--accent)}
+.round .rc details{font-family:var(--font-sans);font-size:11px;color:var(--mid);letter-spacing:0}
+.round .rc .ph{width:150px;height:200px;display:flex;align-items:center;justify-content:center;border:1px dashed var(--hairline);color:var(--mid);font-family:var(--mono);font-size:11px}
+.round .rres{font-family:var(--mono);font-size:12px;font-weight:700;margin-top:.6rem;letter-spacing:.04em}
+.round .rres.up{color:var(--accent)}.round .rres.mid{color:var(--mid)}
 .recipe{border-left:2px solid var(--accent);margin-bottom:.75rem}
 .recipe pre{font-size:14px;line-height:1.6;margin:.5rem 0 1rem}
 .kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.5rem}

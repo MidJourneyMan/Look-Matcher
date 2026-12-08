@@ -111,6 +111,101 @@ def _now_panel(run, prog, best, done):
     return f'<div class="card-box now"><div class="now-title">{"Finished" if done else "Now"}</div>{body}</div>'
 
 
+def _groups(run):
+    """The attempts grouped by round: a batch (several renders at once) is one round."""
+    groups, where = [], {}
+    for a in runs.attempts(run):
+        g = a.get("batch")
+        if g and g in where:
+            groups[where[g]].append(a)
+            continue
+        if g:
+            where[g] = len(groups)
+        groups.append([a])
+    return groups
+
+
+def _kind(group, i):
+    models = {a["model"] for a in group}
+    if any(a.get("reasoning", "").startswith("Seed test") for a in group):
+        return f"The best prompt again, with {len(group)} new seeds"
+    if len(models) > 1:
+        return f"The same prompt on {len(models)} models"
+    if len(group) > 1:
+        return f"{len(group)} first drafts in different styles" if i == 1 else f"{len(group)} different rewrites"
+    return "First draft" if i == 1 else "One change"
+
+
+def _why(a):
+    text = a.get("reasoning", "")
+    if text.startswith("Seed test"):
+        return "Same prompt and settings, new seeds: the seed decides much of the layout."
+    if text.startswith("Variant") and ". " in text:
+        text = text.split(". ", 1)[1]
+    return text
+
+
+def _plan(run, done):
+    """The five stages every run goes through, with the ones done ticked and the current one marked."""
+    groups = _groups(run)
+    multi = any(len({a["model"] for a in g}) > 1 for g in groups)
+    states = [
+        runs.path(run, "analysis.json").exists(),
+        len(groups) >= 1,
+        multi or (len(groups) > 2 and "skipped"),
+        done,
+        done,
+    ]
+    names = ["Read the image", "Try 3 styles", "Try other models", "Small fixes, round by round", "Finish"]
+    cur = next((k for k, st in enumerate(states) if not st), None)
+    steps = []
+    for k, (name, st) in enumerate(zip(names, states)):
+        cls = "done" if st is True else ("skip" if st == "skipped" else ("now" if k == cur else "later"))
+        mark = {"done": "✓", "skip": "–", "now": "●", "later": ""}[cls]
+        steps.append(f'<li class="{cls}"><i>{mark}</i>{k + 1}. {name}' + (" (one model only)" if cls == "skip" else "") + "</li>")
+    return f'<h2>The plan</h2><ol class="plan">{"".join(steps)}</ol>'
+
+
+def _rounds(run, best):
+    out = ['<h2>Round by round</h2><p class="sub">What the agent tried each round, why, and what came of it. '
+           'Click a picture to open it full size.</p>']
+    best_before = None
+    for i, g in enumerate(_groups(run), 1):
+        scored = [a for a in g if a.get("scores")]
+        top = max((a["scores"]["total"] for a in scored), default=None)
+        if top is None:
+            waiting = any(a.get("state") in ("rendering", "queued") for a in g)
+            result, rcls = ("Rendering…" if waiting else "Failed: " + (g[0].get("error") or "")[:160]), "mid"
+        elif best_before is None:
+            result, rcls = f"First best: {top:.1f}", "up"
+        elif top > best_before:
+            result, rcls = f"New best: {top:.1f} (+{top - best_before:.1f})", "up"
+        else:
+            result, rcls = f"No gain: the best stays {best_before:.1f}", "mid"
+        cells = []
+        for a in g:
+            label = f'#{a["n"]} · {_label(a["model"])}'
+            if a.get("scores"):
+                st = a["settings"]
+                is_best = best and a["n"] == best["n"]
+                cells.append(
+                    f'<figure class="rc{" best" if is_best else ""}" id="a{a["n"]}"><a href="{_e(a["image"])}">'
+                    f'<img loading="lazy" src="{_thumb(run, a["image"])}" alt="attempt {a["n"]}"></a>'
+                    f'<figcaption><b>{a["scores"]["total"]:.1f}</b>{" · best" if is_best else ""}<br>{_e(label)}'
+                    f'<details><summary>prompt</summary>{_e(st["prompt"])}'
+                    f'<br><br>seed {st.get("seed")} · {st.get("steps")} steps · CFG {st.get("cfg")} · '
+                    f'{st.get("width")}×{st.get("height")}</details></figcaption></figure>')
+            else:
+                cells.append(f'<figure class="rc" id="a{a["n"]}"><div class="ph">{_e(a.get("state", ""))}</div>'
+                             f'<figcaption>{_e(label)}</figcaption></figure>')
+        out.append(f'<div class="round"><div class="rh"><span>Round {i}</span>{_e(_kind(g, i))}</div>'
+                   f'<p class="rwhy">{_e(_why(g[0])[:500])}</p><div class="rcells">{"".join(cells)}</div>'
+                   f'<div class="rres {rcls}">{_e(result)}</div></div>')
+        if top is not None:
+            best_before = top if best_before is None else max(best_before, top)
+    return "".join(out)
+
+
 def _label(model):
     return config.models().get(model, {}).get("label", model)
 
@@ -212,6 +307,7 @@ def build(run_id):
              ("best model", config.models().get(best["model"], {}).get("label", best["model"]) if best else "–")]
     out.append('<div class="tiles">' + "".join(f'<div class="tile{" key" if i == 0 else ""}"><b>{_e(v)}</b><span>{k}</span></div>'
                                                 for i, (k, v) in enumerate(tiles)) + "</div>")
+    out.append(_plan(run, done))
     out.append(_now_panel(run, prog, best, done))
 
     # Recipe.
@@ -234,10 +330,6 @@ def build(run_id):
     if run.get("summary"):
         out.append(f'<div class="card-box lead"><b>What made the difference</b> {_e(run["summary"])}</div>')
 
-    # Which models were tried, and how each did.
-    if items:
-        out.append(_models_section(items, best))
-
     # Reference vs best, side by side and as a wipe.
     if best:
         b_img = best["image"]
@@ -252,6 +344,13 @@ def build(run_id):
     else:
         out.append(f'<h2>Reference</h2><figure style="max-width:480px"><img src="reference.png" alt="reference"></figure>')
 
+    # Round by round: what was tried, why, and what came of it.
+    out.append(_rounds(run, best))
+
+    # Which models were tried, and how each did.
+    if items:
+        out.append(_models_section(items, best))
+
     # Convergence chart.
     if items:
         out.append('<h2 id="chart-title">Convergence</h2>'
@@ -263,36 +362,6 @@ def build(run_id):
             out.append('<h2>Progression</h2><p class="sub">Every attempt that beat the best so far '
                        '(also saved as <code>progression.gif</code>).</p>'
                        '<figure style="max-width:800px"><img src="progression.gif" alt="progression"></figure>')
-
-    # Every attempt.
-    out.append('<h2>Every attempt</h2><p class="sub">The agent\'s reason for each change, the scores, and the prompt.</p><div class="strip">')
-    prev_best = None
-    for a in runs.attempts(run):
-        if not a.get("scores"):
-            out.append(f'<div class="att" id="a{a["n"]}"><div class="body"><div class="head">#{a["n"]} '
-                       f'<span class="delta">{_e(a.get("state"))}</span></div>'
-                       f'<p class="why">{_e(a.get("error") or a.get("reasoning"))}</p></div></div>')
-            continue
-        s = a["scores"]
-        delta = "" if prev_best is None else f'{s["total"] - prev_best:+.1f} vs best'
-        up = prev_best is not None and s["total"] > prev_best
-        prev_best = s["total"] if prev_best is None else max(prev_best, s["total"])
-        crit = (a.get("critique") or {}).get("biggest gap", "")
-        cls = "att best" if best and a["n"] == best["n"] else "att"
-        loras = ", ".join(f'{l["name"]} {l.get("strength", 1)}' for l in a.get("loras") or [])
-        st = a["settings"]
-        out.append(
-            f'<div class="{cls}" id="a{a["n"]}"><a href="{_e(a["image"])}"><img loading="lazy" src="{thumbs.get(a["n"]) or _thumb(run, a["image"])}" alt="attempt {a["n"]}"></a>'
-            f'<div class="body"><div class="head">#{a["n"]} · {s["total"]:.1f}<span class="delta{" up" if up else ""}">{delta}</span></div>'
-            f'<div class="model-tag">{_e(_label(a["model"]))}</div>'
-            f'<div class="parts">' + "".join(f'<span><b>{s[k]:.0f}</b>{k}</span>' for k in ("content", "style", "color", "composition"))
-            + f'</div>{_reads(s)}<p class="why">{_e(a.get("reasoning"))}</p>'
-            f'<details><summary>prompt and settings</summary><p>{_e(st["prompt"])}</p>'
-            f'<p>{_e(config.models().get(a["model"], {}).get("label", a["model"]))} · seed {st.get("seed")} · '
-            f'{st.get("steps")} steps · CFG {st.get("cfg")} · {_e("/".join(str(x) for x in (st.get("sampler"), st.get("scheduler")) if x))} · '
-            f'{st.get("width")}×{st.get("height")}{" · " + _e(loras) if loras else ""}</p>'
-            + (f'<p>Critique: {_e(crit)}</p>' if crit else "") + "</details></div></div>")
-    out.append("</div>")
 
     # The vision model's reading of the reference.
     f = runs.path(run, "analysis.json")
