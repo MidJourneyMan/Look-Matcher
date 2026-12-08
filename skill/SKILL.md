@@ -14,7 +14,8 @@ The `look-matcher` MCP tools do the work and keep the record:
 - `attempt(run_id, model, prompt, reasoning, ...)` renders one image, scores it against the reference and returns
   the vision model's critique of the differences.
 - `try_seeds(run_id)` renders the best prompt with 4 new seeds in one call; `try_variants(run_id, prompts,
-  reasoning)` renders 2 to 4 different prompts in one call. Each counts as one round.
+  reasoning)` renders 2 to 4 different prompts in one call, and with `models` one prompt on 2 to 4 models.
+  Each counts as one round.
 - `status`, `history`, `check_attempt`, `list_models`, `finish`.
 
 **You make every decision**: every prompt, what to change each round, which model, when to stop.
@@ -49,15 +50,20 @@ as the style.
 
 ## 2. First attempt
 
-Call `list_models` once to see the models and their prompt style.
+Call `list_models` once. Each model has a `best_for` line and a `prompt_style`: no model wins everywhere (in tests,
+Ideogram 4 was far ahead on a vintage poster, FLUX 3 Klein on neon line art, Krea 2 on a landscape photo).
 
-The first idea decides the whole run, and the medium most of all. Start with **three first drafts** in one
-`try_variants` call, each opening with a **different medium** taken from `medium_guess` and the description (for
-example "a comic book illustration with black ink outlines and flat colors", "a digital painting", "a 3D render").
-Keep the subject and layout the same in all three, so the scores show which medium is right. Follow the model's prompt style and put the
-most important look words early. Then build on the winner with `attempt`.
-If there are several models, try the same idea on each one (adapted to each model's style) and keep the best one
-or two for the next rounds.
+The first idea decides the whole run, and the medium and the model most of all:
+1. **Three media.** One `try_variants` call with three first drafts, each opening with a **different medium**
+   taken from `medium_guess` and the description (for example "a comic book illustration with black ink outlines
+   and flat colors", "a digital painting", "a 3D render"), on the model whose `best_for` fits best. Keep the
+   subject and layout the same in all three, so the scores show which medium is right.
+2. **Three models.** Take the winning prompt and call `try_variants` with that one prompt and `models` set to the
+   2 to 4 models whose `best_for` fits the look (for example `models: ["ideogram4", "krea2_turbo", "moss_image"]`
+   for a poster). Then build on the winner with `attempt`, on its model.
+Follow each model's `prompt_style`: Ideogram 4 works best with its JSON caption, Anima wants its quality prefix.
+Put the most important look words early. An answer saying the image was blocked by a safety filter means: reword
+the prompt (for Ideogram 4, use the JSON caption).
 
 ## 3. Rounds
 
