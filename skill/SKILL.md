@@ -107,8 +107,9 @@ winner. Also try another model, a LoRA from `list_models`, or another CFG or ste
 
 Always make at least `progress.min_rounds` attempts, even if the first one scores well: a good first score
 can still be improved, and `finish` refuses earlier. After that, stop when `progress.should_stop` is set
-(target score, round limit or time budget), or earlier when you judge, after looking at both images, that the
-match is as close as you can get. Always keep the best attempt.
+(target score, round limit, time budget, or no new best for several rounds). You may stop earlier only when the
+score is at least 80 and 3 rounds in a row brought no gain; below 80, keep trying bigger changes (other models,
+clearly different rewrites, new seeds) until the automatic stop. Always keep the best attempt.
 
 Then call `finish(run_id, summary)`. The summary is one or two short plain sentences for the user: what made the
 difference (for example "The key was adding hard flash and 35 mm grain; the first prompts were too warm."). Do not

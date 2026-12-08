@@ -602,6 +602,14 @@ def finish(run_id, summary):
     if prog["rounds_done"] < prog["min_rounds"] and not prog["should_stop"]:
         raise runs.RunError(f"Only {prog['rounds_done']} round(s) done. Make at least {prog['min_rounds']} attempts "
                             "before finishing: keep improving the weakest score part.")
+    lim = run["limits"]
+    # Below 80 the agent may not give up before the automatic stall rule; from 80 on, 3 rounds without a gain will do.
+    need = lim["plateau_rounds"] if prog["best_score"] >= 80 else lim.get("stall_rounds", lim["plateau_rounds"])
+    if not prog["should_stop"] and prog["best_score"] < lim["target_score"] and prog["rounds_since_best"] < need:
+        raise runs.RunError(f"Not yet: the best is {prog['best_score']} (target {lim['target_score']}) and the last new best "
+                            f"came {prog['rounds_since_best']} round(s) ago. Keep going until {need} rounds in a row bring "
+                            "no gain. Try a bigger change: try_variants with clearly different rewrites, other models, "
+                            "or try_seeds.")
     shutil.copyfile(runs.path(run, b["image"]), runs.path(run, "best.png"))
     runs.path(run, "best_workflow_api.json").write_text(json.dumps(b["graph"], indent=2), encoding="utf-8")
     recipe = {"model": b["model"], "label": config.models()[b["model"]]["label"], "score": b["scores"]["total"],
@@ -609,6 +617,8 @@ def finish(run_id, summary):
               "files": comfy.load_template(b["model"])["files"], "summary": summary}
     runs.path(run, "recipe.json").write_text(json.dumps(recipe, indent=2), encoding="utf-8")
     run["status"] = "done"
+    run["stop_reason"] = prog["should_stop"] or (f"the agent stopped: no gain in the last {prog['rounds_since_best']} rounds"
+                                                 if prog["rounds_since_best"] else "the agent stopped")
     run["summary"] = summary
     run["finished"] = time.time()
     runs.save(run)
