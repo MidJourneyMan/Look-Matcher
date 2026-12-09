@@ -56,8 +56,9 @@ Ideogram 4 was far ahead on a vintage poster, FLUX 3 Klein on neon line art, Kre
 The first idea decides the whole run, and the medium and the model most of all.
 Every run starts fresh. Even if you remember this image from an earlier session, do not start from the old
 prompt: it holds the run where the old run got stuck.
-1. **First drafts.** `start_match` returns `first_drafts`: four prompts written by the vision model while looking
-   at the image, the two likeliest media, each described twice in different words. Fix only plain mistakes of fact
+1. **First drafts.** `start_match` returns `first_drafts` (`analyze_reference` does, when the vision model was
+   still loading): four prompts written by the vision model while looking at the image, the two likeliest media,
+   each described twice in different words. Fix only plain mistakes of fact
    in them (who, what is on the head, objects, left and right). Keep their wording otherwise and do not make them
    more alike: the differences are the point. Call `try_variants` with all four, on the model whose `best_for`
    fits best. (No `first_drafts` in the answer: write three drafts yourself, each opening with a **different

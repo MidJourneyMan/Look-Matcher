@@ -49,26 +49,18 @@ def start_match(image, note=None):
     runs.save(run)
     out = {"run_id": run["id"], "reference": str(ref), "render_size": run["render_size"], "palette": pal,
            "limits": run["limits"], "models": [m["name"] for m in config.models().values()]}
-    out.update(analyze_reference(run["id"]))
-    guess = scoring.medium_guess(ref)
-    out["medium_guess"] = [f"{m} ({pct}%)" for m, pct in guess]
-    out["report"] = _report(run)
-    _show(out["report"])
+    out["medium_guess"] = [f"{m} ({pct}%)" for m, pct in scoring.medium_guess(ref)]
     out["next_step"] = ("The first idea decides the whole run, and the medium most of all: call try_variants(run_id, "
                         "prompts, reasoning) with 3 first drafts that each open with a different medium. Use the "
                         f"scoring model's guesses ({'; '.join(out['medium_guess'])}) and the description's medium; "
                         "they can disagree, so test them rather than pick one. Keep the subject and layout the same "
                         "in all three.")
-    if config.load()["match"].get("vision_drafts"):
-        d = _first_drafts(ref, [m for m, _ in guess])
-        if len(d) >= 2:
-            out["first_drafts"] = d
-            out["next_step"] = (f"first_drafts holds {len(d)} prompts written by the vision model while looking at the "
-                                "image: the likeliest media, each described in different words. Open the reference "
-                                "and fix only plain mistakes of fact in them (who, what is on the head, objects, left "
-                                "and right). Keep their wording otherwise and do not make them more alike: the "
-                                "differences are the point. Then call try_variants(run_id, prompts=[all of them], "
-                                "reasoning). " + FRESH_START)
+    out.update(analyze_reference(run["id"]))  # the description and, with it, the first drafts and their next_step
+    if out.get("analysis") is None and config.load()["match"].get("vision_drafts"):
+        out["next_step"] = ("The vision model is still loading. Call analyze_reference(run_id) again in a minute: it "
+                            "returns the description and the first drafts to render.")
+    out["report"] = _report(run)
+    _show(out["report"])
     return out
 
 
@@ -105,14 +97,37 @@ def analyze_reference(run_id):
     run = runs.load(run_id)
     f = runs.path(run, "analysis.json")
     if f.exists():
-        return {"analysis": json.loads(f.read_text(encoding="utf-8"))}
+        return _with_drafts(run, {"analysis": json.loads(f.read_text(encoding="utf-8"))})
     state = vision.start(wait_seconds=45)
     if state != "ready":
         return {"analysis": None, "note": "The vision model is loading. Call analyze_reference again in a minute."}
     a = vision.describe(runs.path(run, "reference.png"))
     f.write_text(json.dumps(a, indent=2), encoding="utf-8")
     runs.touch(run)
-    return {"analysis": a}
+    return _with_drafts(run, {"analysis": a})
+
+
+def _with_drafts(run, out):
+    """Adds the first drafts, and what to do with them, to an answer that describes the reference, as long as
+    the run has no attempt. Written once and kept in the run: asking again returns the same drafts."""
+    if not config.load()["match"].get("vision_drafts") or runs.attempts(run):
+        return out
+    d = run.get("first_drafts")
+    if not d:
+        ref = runs.path(run, "reference.png")
+        d = _first_drafts(ref, [m for m, _ in scoring.medium_guess(ref)])
+        if len(d) < 2:
+            return out
+        run["first_drafts"] = d
+        runs.save(run)
+    out["first_drafts"] = d
+    out["next_step"] = (f"first_drafts holds {len(d)} prompts written by the vision model while looking at the "
+                        "image: the likeliest media, each described in different words. Open the reference "
+                        "and fix only plain mistakes of fact in them (who, what is on the head, objects, left "
+                        "and right). Keep their wording otherwise and do not make them more alike: the "
+                        "differences are the point. Then call try_variants(run_id, prompts=[all of them], "
+                        "reasoning). " + FRESH_START)
+    return out
 
 
 def _settings(run, model, prompt, seed, width, height, steps, cfg, sampler, scheduler):

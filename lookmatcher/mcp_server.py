@@ -63,7 +63,8 @@ async def start_match(image: str, note: str = "") -> str:
 
 @server.tool()
 async def analyze_reference(run_id: str = "latest") -> str:
-    """The vision model's description of the reference. Call again if start_match said the model was loading."""
+    """The vision model's description of the reference and, before the first attempt, the first drafts to render.
+    Call again if start_match said the model was loading."""
     return await _run(tools.analyze_reference, run_id)
 
 
