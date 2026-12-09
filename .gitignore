@@ -31,3 +31,6 @@ Thumbs.db
 .vscode/
 testset/
 testset_*/
+
+# Test and benchmark scripts used during development: stay on this PC
+dev_tools/
