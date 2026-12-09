@@ -13,6 +13,8 @@ The `look-matcher` MCP tools do the work and keep the record:
 - `start_match(image)` starts a run and describes the reference (a local vision model looks at it).
 - `attempt(run_id, model, prompt, reasoning, ...)` renders one image, scores it against the reference and returns
   the vision model's critique of the differences.
+- `try_drafts(run_id, reasoning)` renders the prompts the vision model wrote, exactly as written: the first
+  drafts at the start, a fresh look when the run is stuck. You pass no prompt.
 - `try_seeds(run_id)` renders the best prompt with 4 new seeds in one call; `try_variants(run_id, prompts,
   reasoning)` renders 2 to 4 different prompts in one call, and with `models` one prompt on 2 to 4 models.
   Each counts as one round.
@@ -56,16 +58,22 @@ Ideogram 4 was far ahead on a vintage poster, FLUX 3 Klein on neon line art, Kre
 The first idea decides the whole run, and the medium and the model most of all.
 Every run starts fresh. Even if you remember this image from an earlier session, do not start from the old
 prompt: it holds the run where the old run got stuck.
-1. **First drafts.** `start_match` returns `first_drafts` (`analyze_reference` does, when the vision model was
-   still loading): four prompts written by the vision model while looking at the image, the two likeliest media,
-   each described twice in different words. Fix only plain mistakes of fact
-   in them (who, what is on the head, objects, left and right). Keep their wording otherwise and do not make them
-   more alike: the differences are the point. Call `try_variants` with all four, on the model whose `best_for`
-   fits best. (No `first_drafts` in the answer: write three drafts yourself, each opening with a **different
-   medium** taken from `medium_guess` and the description, with the same subject and layout.)
-2. **Three models.** Take the winning prompt and call `try_variants` with that one prompt and `models` set to the
-   2 to 4 models whose `best_for` fits the look (for example `models: ["ideogram4", "krea2_turbo", "moss_image"]`
-   for a poster). Then build on the winner with `attempt`, on its model.
+1. **The vision model's drafts.** `start_match` returns `first_drafts` (`analyze_reference` does, when the vision
+   model was still loading): four prompts written by the vision model while looking at the image, the two likeliest
+   media, each described twice in different words. Call `try_drafts(run_id, reasoning)`: it renders all four
+   exactly as written. Do not rewrite them: their differences are the point, and your own drafts come next.
+2. **Your own drafts.** Write 2 or 3 first drafts of your own and call `try_variants`, on the model whose
+   `best_for` fits best. Look at the reference and describe it in your own words, with the look words you would
+   use for this medium (technique, texture, palette, light). Do not reuse the vision model's sentences. In tests,
+   the vision model's drafts won on about half of the images and the agent's own on the other half: that is why
+   both are tried.
+3. **Three models.** Take the best prompt so far and call `try_variants` with that one prompt and `models` set to
+   the 2 to 4 models whose `best_for` fits the look (for example `models: ["ideogram4", "krea2_turbo",
+   "moss_image"]` for a poster). Then build on the winner with `attempt`, on its model.
+
+(No `first_drafts` in the answers: write three drafts yourself, each opening with a **different medium** taken from
+`medium_guess` and the description, with the same subject and layout, and call `try_variants`.)
+
 Follow each model's `prompt_style`: Ideogram 4 works best with its JSON caption, Anima wants its quality prefix.
 Put the most important look words early. An answer saying the image was blocked by a safety filter means: reword
 the prompt (for Ideogram 4, use the JSON caption).
@@ -104,8 +112,8 @@ names it; the critique lists what the attempt has, not what to add.
 `progress.plateau` is true when the best score has not really risen for several rounds. Small word edits will not
 change that. The tools then send a **fresh look**: the answer has a `tip` and `fresh_look.prompts`, new prompts
 written by the vision model. Some are your best prompt, corrected after it compared the best render with the
-reference; below a score of 80, some are written from scratch. Call `try_variants` with all of them, as they are (only put them in the
-model's `prompt_style`), then build on whichever prompt scores best, even when it is not yours.
+reference; below a score of 80, some are written from scratch. Call `try_drafts(run_id, reasoning)`: it renders
+them exactly as written. Then build on whichever prompt scores best, even when it is not yours.
 Between fresh looks, make bigger changes yourself: clearly different rewrites of the best prompt (one that leads
 with the layout and sizes, one that leads with the medium, one much shorter), another model, or a LoRA from
 `list_models`.

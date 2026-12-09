@@ -56,8 +56,8 @@ figcaption { font-size: 7.4pt; color: #444; margin-top: 2px; }
   <p class="steps">Read → Draft → Render → Score → Critique → Adjust → Stop → Report</p>
   <ul>
     <li><b>It reads the image first.</b> A local vision model (Qwen 4) describes the subject, medium, light, colors and
-      layout, and writes four first drafts: the two likeliest media (for example ink comic and digital painting),
-      each described twice in different words.</li>
+      layout, and writes four first drafts: the two likeliest media, each described twice. They are tested as
+      written, next to the agent's own drafts.</li>
     <li><b>The agent decides, the tools look and measure.</b> Perplexity calls every tool and makes every call: what to
       write, which model to try, when to test new seeds, when to try several clearly different prompts, and when to
       stop. Each render comes back with a score and a written critique of the differences.</li>
@@ -112,7 +112,7 @@ figcaption { font-size: 7.4pt; color: #444; margin-top: 2px; }
     <li><b>System:</b> Dell Pro Max T2, NVIDIA RTX PRO 6000 (96 GB), Windows 11. Perplexity's model, the vision model
       and the image models all fit on the one GPU together: about 86 GB at the peak of a run.</li>
     <li><b>Agent:</b> Perplexity Portable Computer in Local mode with PPLX 27B, through a skill and a local MCP server
-      (12 tools).</li>
+      (13 tools).</li>
     <li><b>Tools, all local:</b> Qwen 4 via llama.cpp (vision) · ComfyUI with Krea 2 Turbo, MiniMax-H3-Image,
       Ideogram 4, MOSS-Image, Anima and FLUX 3 Image Klein · SigLIP 2 + DINOv2 (scores). Nothing is trained.</li>
     <li><b>Off-device: nothing.</b> Models are downloaded once at install. No image or prompt leaves the PC.</li>

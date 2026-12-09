@@ -64,8 +64,19 @@ def start_match(image, note=None):
     return out
 
 
-FRESH_START = ("Start from these drafts even if you remember this image from an earlier session: an old prompt holds "
+FRESH_START = ("Start this way even if you remember this image from an earlier session: an old prompt holds "
                "the run where the old run got stuck.")
+
+
+def _drafts_tried(run, items=None):
+    """The attempts made with one of the run's first drafts exactly as written (a model's prompt prefix aside)."""
+    drafts = set(run.get("first_drafts") or [])
+
+    def plain(a):
+        p = a["settings"]["prompt"]
+        pre = config.models().get(a["model"], {}).get("prompt_prefix", "")
+        return p[len(pre):] if pre and p.startswith(pre) else p
+    return [a for a in (runs.attempts(run) if items is None else items) if plain(a) in drafts]
 
 
 def _first_drafts(ref, media):
@@ -122,11 +133,9 @@ def _with_drafts(run, out):
         runs.save(run)
     out["first_drafts"] = d
     out["next_step"] = (f"first_drafts holds {len(d)} prompts written by the vision model while looking at the "
-                        "image: the likeliest media, each described in different words. Open the reference "
-                        "and fix only plain mistakes of fact in them (who, what is on the head, objects, left "
-                        "and right). Keep their wording otherwise and do not make them more alike: the "
-                        "differences are the point. Then call try_variants(run_id, prompts=[all of them], "
-                        "reasoning). " + FRESH_START)
+                        "image: the likeliest media, each described in different words. Call try_drafts(run_id, "
+                        "reasoning) now: it renders all of them exactly as written (their differences are the "
+                        "point). After that round you add drafts of your own. " + FRESH_START)
     return out
 
 
@@ -285,6 +294,28 @@ def _batch(run, specs, budget=80):
                 row["reads_as"] = m
         table.append(row)
     return items, top, table
+
+
+def try_drafts(run_id, reasoning, model=None):
+    """Render the prompts the vision model wrote, exactly as written, as one round: the fresh look that came with
+    the last answer, else the run's first drafts. The agent has nothing to copy, so it cannot reword them: in the
+    benchmark before this tool, it replaced every first draft with a prompt of its own."""
+    run = _open_run(run_id)
+    look = _pending_look(run, runs.progress(run))
+    if look:
+        prompts, what = look["prompts"], "A fresh look from the vision model"
+        model = model or runs.best(run)["model"]
+    elif run.get("first_drafts") and not _drafts_tried(run):
+        prompts, what = run["first_drafts"], "The vision model's first drafts"
+        model = model or next(iter(config.models()))
+    else:
+        raise runs.RunError("No drafts are waiting to be tried. Write your own prompts and call try_variants.")
+    if model not in config.models():
+        raise runs.RunError(f"Unknown model: {model}. Call list_models for the names.")
+    prefix = config.models()[model].get("prompt_prefix", "")
+    if prefix:  # Anima wants its quality words first
+        prompts = [p if p.lower().startswith(prefix.strip().lower()) else prefix + p for p in prompts]
+    return try_variants(run["id"], prompts, f"{what}, as written. {reasoning or ''}".strip(), model=model)
 
 
 def try_seeds(run_id, count=4, n=None):
@@ -596,6 +627,18 @@ def _tip(run, prog):
     since = sum(1 for a in items if a["n"] > last)
     seeds_tried = any("Seed test" in a.get("reasoning", "") for a in items)
     parts = {k: b["scores"][k] for k in ("content", "style", "color", "composition")}
+    if run.get("first_drafts") and not run.get("fresh_looks") and prog["rounds_done"] <= 3:
+        tried = _drafts_tried(run, items)
+        if not tried:
+            return ("The vision model's first drafts have not been tried: call try_drafts(run_id, reasoning). It "
+                    "renders them exactly as written. They read the image differently from your prompts; "
+                    "whichever prompt scores best is the one to build on.")
+        if len(tried) == len(items) and prog["rounds_done"] <= 2:
+            return ("Those were the vision model's drafts. Now add 2 or 3 first drafts of your own: look at the "
+                    "reference and describe it in your own words, with the look words you would use for this "
+                    "medium (technique, texture, palette, light). Do not reuse the vision model's sentences. Call "
+                    "try_variants(run_id, prompts, reasoning). The best prompt of both kinds then goes to the "
+                    "other models.")
     if len(items) == 1 and not last:
         return ("Only one first draft so far, and the first idea decides the whole run: call try_variants(run_id, "
                 "prompts, reasoning) with 3 different readings of the image before refining one.")
@@ -661,10 +704,9 @@ def _look_tip(run, prog, b):
     if n - c:
         kinds.append(f"{n - c} are written from scratch from the reference alone")
     return ("The score is stuck, so the vision model took a fresh look at the reference. fresh_look.prompts holds "
-            f"{n} new prompts: {'; '.join(kinds)}. Call try_variants(run_id, prompts=[all of them], reasoning, "
-            f"model=\"{b['model']}\") now. Use them as they are: only put them in that model's prompt_style, and do "
-            "not blend them with your current prompt (the point is to test ideas that are not in it). Then build "
-            "on whichever prompt scores best.")
+            f"{n} new prompts: {'; '.join(kinds)}. Call try_drafts(run_id, reasoning) now: it renders them exactly "
+            "as written (the point is to test ideas that are not in your prompt). Then build on whichever prompt "
+            "scores best.")
 
 
 def _pending_look(run, prog):
@@ -719,8 +761,7 @@ def status(run_id=None):
     look = _pending_look(run, out["progress"])
     if look and run["status"] == "running":
         out["fresh_look"] = {"prompts": look["prompts"],
-                             "note": "Not tried yet: call try_variants(run_id, prompts=[all of them], reasoning, "
-                                     f"model=\"{b['model']}\")."}
+                             "note": "Not tried yet: call try_drafts(run_id, reasoning)."}
     return out
 
 
@@ -756,9 +797,8 @@ def finish(run_id, summary):
     else:
         wait = prog["stall_in"] or 0
     if not prog["should_stop"] and prog["best_score"] < lim["target_score"] and not wait and _pending_look(run, prog):
-        raise runs.RunError(f"Not yet: the last answer brought a fresh look, new prompts from the vision model that have "
-                            f"not been tried. Call try_variants(run_id, prompts=[the fresh_look.prompts], reasoning, "
-                            f"model=\"{b['model']}\") first (status shows them again). If that round brings no gain, "
+        raise runs.RunError("Not yet: the last answer brought a fresh look, new prompts from the vision model that have "
+                            "not been tried. Call try_drafts(run_id, reasoning) first. If that round brings no gain, "
                             "you may finish.")
     if not prog["should_stop"] and prog["best_score"] < lim["target_score"] and wait:
         raise runs.RunError(f"Not yet: the best is {prog['best_score']} (target {lim['target_score']}) and the last new best "

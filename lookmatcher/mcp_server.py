@@ -13,10 +13,11 @@ server = MCPServer(
     name="look-matcher",
     instructions=(
         "Look Matcher: recreate the look of a reference image with local image models. "
-        "Follow the look-matcher skill. Start with start_match, then call attempt once per round "
-        "(or try_seeds / try_variants to test several renders in one round), then finish. "
-        "Every run starts fresh: use the first drafts start_match returns, not a prompt remembered from an "
-        "earlier session on the same image. Each tool answers within about 90 seconds."
+        "Follow the look-matcher skill. Start with start_match, then try_drafts (the vision model's first "
+        "drafts), then your own drafts with try_variants, then attempt once per round (or try_seeds / "
+        "try_variants to test several renders in one round), then finish. Every run starts fresh: do not start "
+        "from a prompt remembered from an earlier session on the same image. Each tool answers within about "
+        "90 seconds."
     ),
 )
 
@@ -56,7 +57,7 @@ async def _run(fn, *args, **kwargs):
 async def start_match(image: str, note: str = "") -> str:
     """Start matching one reference image (full file path). Returns the run_id, render size, main colors,
     the vision model's description of the look (subject, medium, light, camera, palette, texture) and
-    `first_drafts`: four prompts it wrote while looking at the image, to render first (see `next_step`).
+    `first_drafts`: four prompts it wrote while looking at the image; try_drafts renders them (see `next_step`).
     `note` is optional: anything the user said about the image."""
     return await _run(tools.start_match, image, note or None)
 
@@ -90,6 +91,15 @@ async def attempt(run_id: str, model: str, prompt: str, reasoning: str, seed: in
 
 
 @server.tool()
+async def try_drafts(run_id: str, reasoning: str, model: str | None = None) -> str:
+    """Render the prompts the vision model wrote, exactly as written, in one call, counted as one round: the
+    `first_drafts` at the start of a run, or the `fresh_look.prompts` a stuck run gets. Nothing to copy.
+    `model`: optional. Left empty, the first drafts go to the fastest model and a fresh look to the best model
+    so far. Returns every render's score and the full result of the best one."""
+    return await _run(tools.try_drafts, run_id, reasoning, model)
+
+
+@server.tool()
 async def try_seeds(run_id: str, count: int = 4, n: int | None = None) -> str:
     """Render the best attempt (or attempt n) again with `count` new seeds (2-6) in one call, counted as one round.
     The seed decides much of the layout: use this when composition is low. If a new seed wins, it becomes
@@ -104,7 +114,7 @@ async def try_variants(run_id: str, prompts: list[str], reasoning: str, model: s
     """Render 2-4 prompts in one call, counted as one round: 2-4 clearly different prompts on one model, or with
     `models`, one model per prompt (one prompt and 2-4 models tries the same prompt on each model, each with its
     own default settings). Returns every render's score and the full result of the best one.
-    When the run is stuck, an answer brings `fresh_look.prompts`: new prompts to pass to this tool."""
+    For the vision model's own prompts (`first_drafts`, `fresh_look.prompts`) use try_drafts instead."""
     return await _run(tools.try_variants, run_id, prompts, reasoning, model, seed, cfg, steps, loras, models)
 
 

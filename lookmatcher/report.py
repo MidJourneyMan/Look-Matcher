@@ -136,14 +136,17 @@ def _lesson(summary):
     return text if len(text) <= 240 else text[:text.rfind(" ", 0, 230)] + " …"
 
 
-def _short(group, i, fresh=()):
-    """Two or three words for what a round tried. `fresh`: the prompts the run's fresh looks offered."""
+def _short(group, i, fresh=(), first=()):
+    """Two or three words for what a round tried. `fresh`: the prompts the run's fresh looks offered;
+    `first`: the vision model's first drafts."""
     models = {a["model"] for a in group}
     if any(a.get("reasoning", "").startswith("Seed test") for a in group):
         return f"{len(group)} seeds"
     prompts = {a["settings"]["prompt"] for a in group}
     if fresh and 2 * sum(1 for p in prompts if any(f in p for f in fresh)) >= len(prompts):
         return "fresh look"
+    if first and 2 * sum(1 for p in prompts if any(f in p for f in first)) >= len(prompts):
+        return "vision drafts"
     if len(models) > 1:
         return f"{len(models)} models"
     if len(group) > 1:
@@ -195,7 +198,7 @@ def _journey(run, best):
                          f'<img loading="lazy" src="{_thumb(run, a["image"])}" alt="#{a["n"]}"></a>')
         cells += ['<div class="jt ph"></div>' for a in g if not a.get("scores")]
         cols.append(f'<div class="jcol"><div class="jn">R{i}</div><div class="jcells">{"".join(cells)}</div>'
-                    f'<div class="jk">{_e(_short(g, i, fresh))}</div><div class="jg {gcls}">{_e(gain)}</div></div>')
+                    f'<div class="jk">{_e(_short(g, i, fresh, run.get("first_drafts") or ()))}</div><div class="jg {gcls}">{_e(gain)}</div></div>')
     vals = [v for v in pts if v is not None]
     spark = ""
     if vals:

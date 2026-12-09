@@ -18,10 +18,12 @@ with an NVIDIA RTX PRO 6000 (96 GB).
 1. **Read the reference.** A local vision model (Qwen4 35B-A3B in llama.cpp) describes the image:
    subject, medium, light, camera, palette, texture and layout, plus a first prompt. The scoring model
    gives a second opinion on the medium. The agent opens the image itself and corrects both.
-2. **Four first drafts.** The vision model, looking at the image, writes the scene four times: the two
-   likeliest media (for example ink comic and digital painting), each described twice in different words.
-   The agent fixes plain mistakes and renders all four in one go, each on two seeds. The first idea decides
-   a lot, so it starts from the best of four. After every render it is told which medium the render reads as.
+2. **First drafts from two writers.** The vision model, looking at the image, writes the scene four times:
+   the two likeliest media (for example ink comic and digital painting), each described twice in different
+   words. All four are rendered exactly as written, each on two seeds. Then the agent writes two or three
+   drafts of its own. The first idea decides a lot, and in tests each writer won on about half of the images,
+   so the run starts from the best of both. After every render the agent is told which medium the render
+   reads as.
 3. **Rounds.** Each render is scored against the reference and gets a written critique of the
    differences. The agent changes one or two things aimed at the biggest gap, always building on the
    best attempt so far. It tries its best prompt on other models. When the layout is off, it re-renders the
@@ -159,7 +161,7 @@ and log in with `.venv\Scripts\hf auth login`. All six need ComfyUI 0.47 or newe
 
 1. **MCP server.** In Perplexity: Settings → MCP servers → Add server, Local (stdio). Command:
    `<Look Matcher folder>\.venv\Scripts\lookmatcher-mcp.exe`
-   It should say "Connected" with 12 tools.
+   It should say "Connected" with 13 tools.
 2. **Skill.** In Perplexity: Plugins → Add custom → Upload plugin or skill, and pick
    `dist\look-matcher-skill.zip` (the installer made it; `.venv\Scripts\lookmatcher skill` makes it again).
 3. Use **Local mode** with **PPLX 27B**.

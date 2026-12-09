@@ -94,6 +94,8 @@ label = "Anima"
 template = "comfy_templates/anima.json"
 prompt_style = "Start with 'masterpiece, best quality, score_7, safe,' then the medium and style (for example 'anime illustration, flat cel shading, sharp lines'), then the subject and the scene, in lowercase tags, sentences, or both; at least two descriptive sentences. A quality negative prompt is built in."
 best_for = "Anime, manga, cel-shaded and other 2D illustration, flat colors and line art. Not for photos or realism; no long text."
+# Put in front of the prompts the tools render as written (the vision model's first drafts and fresh looks).
+prompt_prefix = "masterpiece, best quality, score_7, safe, "
 megapixels = 1.0
 multiple = 64
 
