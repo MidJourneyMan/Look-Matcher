@@ -410,8 +410,8 @@ def _summary(run, item):
     tip = _tip(run, out["progress"])
     if tip:
         out["tip"] = tip
-        look = (run.get("fresh_looks") or [None])[-1]
-        if look and look["round"] == out["progress"]["rounds_done"] and "fresh_look.prompts" in tip:
+        look = _pending_look(run, out["progress"])
+        if look and "fresh_look.prompts" in tip:
             out["fresh_look"] = {"prompts": look["prompts"]}
     return out
 
@@ -652,6 +652,12 @@ def _look_tip(run, prog, b):
             "on whichever prompt scores best.")
 
 
+def _pending_look(run, prog):
+    """The fresh look that came with the last answer, as long as no round has been played since."""
+    look = (run.get("fresh_looks") or [None])[-1]
+    return look if look and look["round"] == prog["rounds_done"] and len(look["prompts"]) >= 2 else None
+
+
 def _fresh_look(run, b, rounds_done):
     """New prompts for a stuck run, written by the vision model, which sees the images. Left alone, the agent
     rewrites its own best prompt again and again and stays in the same rut. Two kinds: the best prompt corrected
@@ -695,6 +701,11 @@ def status(run_id=None):
     if b:
         out["best"] = {"attempt": b["n"], "model": b["model"], "score": b["scores"]["total"],
                        "prompt": b["settings"]["prompt"], "image": str(runs.path(run, b["image"]))}
+    look = _pending_look(run, out["progress"])
+    if look and run["status"] == "running":
+        out["fresh_look"] = {"prompts": look["prompts"],
+                             "note": "Not tried yet: call try_variants(run_id, prompts=[all of them], reasoning, "
+                                     f"model=\"{b['model']}\")."}
     return out
 
 
@@ -729,6 +740,11 @@ def finish(run_id, summary):
         wait = max(0, lim["plateau_rounds"] - prog["rounds_since_best"])
     else:
         wait = prog["stall_in"] or 0
+    if not prog["should_stop"] and prog["best_score"] < lim["target_score"] and not wait and _pending_look(run, prog):
+        raise runs.RunError(f"Not yet: the last answer brought a fresh look, new prompts from the vision model that have "
+                            f"not been tried. Call try_variants(run_id, prompts=[the fresh_look.prompts], reasoning, "
+                            f"model=\"{b['model']}\") first (status shows them again). If that round brings no gain, "
+                            "you may finish.")
     if not prog["should_stop"] and prog["best_score"] < lim["target_score"] and wait:
         raise runs.RunError(f"Not yet: the best is {prog['best_score']} (target {lim['target_score']}) and the last new best "
                             f"came {prog['rounds_since_best']} round(s) ago. Keep going: the run may end after {wait} more "

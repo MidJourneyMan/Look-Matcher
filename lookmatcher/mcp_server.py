@@ -115,7 +115,8 @@ async def check_attempt(run_id: str = "latest", n: int | None = None) -> str:
 
 @server.tool()
 async def status(run_id: str = "latest") -> str:
-    """Where a run stands: rounds done and left, best score, plateau, whether a stop rule is met, best prompt."""
+    """Where a run stands: rounds done and left, best score, plateau, whether a stop rule is met, best prompt,
+    and the prompts of a fresh look that has not been tried yet."""
     return await _run(tools.status, run_id)
 
 
