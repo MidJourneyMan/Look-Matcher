@@ -136,11 +136,14 @@ def _lesson(summary):
     return text if len(text) <= 240 else text[:text.rfind(" ", 0, 230)] + " …"
 
 
-def _short(group, i):
-    """Two or three words for what a round tried."""
+def _short(group, i, fresh=()):
+    """Two or three words for what a round tried. `fresh`: the prompts the run's fresh looks offered."""
     models = {a["model"] for a in group}
     if any(a.get("reasoning", "").startswith("Seed test") for a in group):
         return f"{len(group)} seeds"
+    prompts = {a["settings"]["prompt"] for a in group}
+    if fresh and 2 * sum(1 for p in prompts if any(f in p for f in fresh)) >= len(prompts):
+        return "fresh look"
     if len(models) > 1:
         return f"{len(models)} models"
     if len(group) > 1:
@@ -156,7 +159,9 @@ def _status(run, prog, best, done):
     if done:
         why = run.get("stop_reason") or prog.get("should_stop") or "the agent judged it as close as it gets"
         return f"Finished · {head} · {why}"
-    stall = max(0, lim.get("stall_rounds", 99) - prog["rounds_since_best"])
+    stall = prog.get("stall_in")  # counts the fresh looks a stuck run still gets
+    if stall is None:
+        stall = max(0, lim.get("stall_rounds", 99) - prog["rounds_since_best"])
     left = max(0, lim["minutes"] - prog["minutes_used"])
     first = (f"at least {lim['min_rounds'] - prog['rounds_done']} more rounds, then " if prog["rounds_done"] < lim["min_rounds"] else "")
     return (f"Round {prog['rounds_done']} of {lim['max_rounds']} · {head} · stops {first}at score {lim['target_score']}, "
@@ -167,6 +172,7 @@ def _journey(run, best):
     """The run as one picture: a column per round, its renders stacked (model color on the left edge, the round's
     best first), the best-so-far line above, two words and the gain below."""
     groups = _groups(run)
+    fresh = [p for x in run.get("fresh_looks", []) for p in x["prompts"]]
     colw, cols, pts, best_before = 92, [], [], None
     for i, g in enumerate(groups, 1):
         scored = sorted((a for a in g if a.get("scores")), key=lambda a: -a["scores"]["total"])
@@ -189,7 +195,7 @@ def _journey(run, best):
                          f'<img loading="lazy" src="{_thumb(run, a["image"])}" alt="#{a["n"]}"></a>')
         cells += ['<div class="jt ph"></div>' for a in g if not a.get("scores")]
         cols.append(f'<div class="jcol"><div class="jn">R{i}</div><div class="jcells">{"".join(cells)}</div>'
-                    f'<div class="jk">{_e(_short(g, i))}</div><div class="jg {gcls}">{_e(gain)}</div></div>')
+                    f'<div class="jk">{_e(_short(g, i, fresh))}</div><div class="jg {gcls}">{_e(gain)}</div></div>')
     vals = [v for v in pts if v is not None]
     spark = ""
     if vals:

@@ -60,16 +60,43 @@ def start_match(image, note=None):
                         "they can disagree, so test them rather than pick one. Keep the subject and layout the same "
                         "in all three.")
     if config.load()["match"].get("vision_drafts"):
-        try:
-            d = vision.drafts(ref, [m for m, _ in guess])
-        except Exception:
-            d = []
-        if len(d) == 3:
+        d = _first_drafts(ref, [m for m, _ in guess])
+        if len(d) >= 2:
             out["first_drafts"] = d
-            out["next_step"] = ("first_drafts holds three prompts written by the vision model while looking at the image. "
-                                "Open the reference, correct anything in them that does not match what you see (who, "
-                                "what is on the head, objects, left and right), then call try_variants(run_id, prompts="
-                                "[the three corrected drafts], reasoning).")
+            out["next_step"] = (f"first_drafts holds {len(d)} prompts written by the vision model while looking at the "
+                                "image: the likeliest media, each described in different words. Open the reference "
+                                "and fix only plain mistakes of fact in them (who, what is on the head, objects, left "
+                                "and right). Keep their wording otherwise and do not make them more alike: the "
+                                "differences are the point. Then call try_variants(run_id, prompts=[all of them], "
+                                "reasoning). " + FRESH_START)
+    return out
+
+
+FRESH_START = ("Start from these drafts even if you remember this image from an earlier session: an old prompt holds "
+               "the run where the old run got stuck.")
+
+
+def _first_drafts(ref, media):
+    """First drafts from the vision model: the two likeliest media, each described twice in different words.
+    Two calls at a high temperature, so the descriptions really differ (at a low one, the drafts of a call are the
+    same text under different openings). Measured on 15 images, one model, two seeds: the best render of these
+    four scores 4.5 points above the best of three low-temperature drafts (better on 12 images), and the third
+    medium guess almost never wins."""
+    calls = []
+    for _ in range(2):
+        try:
+            d = vision.drafts(ref, media, temperature=0.9)
+        except Exception:
+            continue
+        if d:
+            calls.append(d)
+    if len(calls) == 1:
+        return calls[0]
+    out = []
+    for k in range(2):  # medium 1 from both calls, then medium 2 from both
+        for d in calls:
+            if k < len(d) and d[k] not in out:
+                out.append(d[k])
     return out
 
 
@@ -383,6 +410,9 @@ def _summary(run, item):
     tip = _tip(run, out["progress"])
     if tip:
         out["tip"] = tip
+        look = (run.get("fresh_looks") or [None])[-1]
+        if look and look["round"] == out["progress"]["rounds_done"] and "fresh_look.prompts" in tip:
+            out["fresh_look"] = {"prompts": look["prompts"]}
     return out
 
 
@@ -560,6 +590,9 @@ def _tip(run, prog):
         return (f"Only {items[0]['model']} has been tried, and each model wins on different looks. Call "
                 f"try_variants(run_id, prompts=[the best prompt], reasoning, models=[2 or 3 of these that fit this "
                 f"look]): {listing}. Adapt the prompt to each model's prompt_style if needed.")
+    look = _look_tip(run, prog, b)
+    if look:
+        return look
     flagged = _flagged(run, items[-1]["n"]) if items else {}
     asked = _asked_for(run, b["settings"]["prompt"], flagged)
     if asked:
@@ -589,32 +622,69 @@ def _tip(run, prog):
         return ("Composition is the weakest part, and the seed decides much of the layout: call "
                 "try_seeds(run_id) to render the best prompt with 4 new seeds and keep the best one.")
     if prog["plateau"] and since >= 3:
-        tip = ("The score is stuck. Call try_variants(run_id, prompts, reasoning) with 3 clearly different "
-               "rewrites of the best prompt (for example: lead with the medium; lead with the layout and sizes; "
-               "much shorter), instead of changing one word at a time.")
-        chk = _prompt_check(run, b)
-        if chk and chk["fixed_prompt"]:
-            tip = ("The score is stuck. The vision model checked the best prompt against the reference. "
-                   f"Wrong for the reference: {chk['wrong'] or 'none'}. Missing: {chk['missing'] or 'none'}. "
-                   "Call try_variants(run_id, prompts, reasoning) with 3 prompts: this corrected prompt as is, "
-                   f"\"{chk['fixed_prompt']}\"; and 2 clearly different rewrites of your own (for example: lead with "
-                   "the medium; lead with the layout and sizes). The check can be wrong too (it may drop a "
-                   "feature the reference has): the scores decide which prompt to keep.")
-        return tip
+        return ("The score is stuck. Call try_variants(run_id, prompts, reasoning) with 3 clearly different "
+                "rewrites of the best prompt (for example: lead with the medium; lead with the layout and sizes; "
+                "much shorter), instead of changing one word at a time.")
     return None
 
 
-def _prompt_check(run, b):
-    """vision.check_prompt on the best prompt, once per best attempt (remembered in the run)."""
-    done = run.setdefault("prompt_check", {})
-    key = str(b["n"])
-    if key not in done:
+def _look_tip(run, prog, b):
+    """The tip for a stuck run: new prompts from the vision model (see _fresh_look). None when no look is due."""
+    given = run.get("fresh_looks", [])
+    if given and given[-1]["round"] == prog["rounds_done"]:
+        look = given[-1]  # made a moment ago for this round: the same answer is being read again
+    elif prog.get("fresh_look_due"):
+        look = _fresh_look(run, b, prog["rounds_done"])
+    else:
+        return None
+    n, c = len(look["prompts"]), look["corrected"]
+    if n < 2:
+        return None
+    kinds = []
+    if c:
+        kinds.append(f"{c} are the best prompt, corrected after comparing the best render with the reference")
+    if n - c:
+        kinds.append(f"{n - c} are written from scratch from the reference alone")
+    return ("The score is stuck, so the vision model took a fresh look at the reference. fresh_look.prompts holds "
+            f"{n} new prompts: {'; '.join(kinds)}. Call try_variants(run_id, prompts=[all of them], reasoning, "
+            f"model=\"{b['model']}\") now. Use them as they are: only put them in that model's prompt_style, and do "
+            "not blend them with your current prompt (the point is to test ideas that are not in it). Then build "
+            "on whichever prompt scores best.")
+
+
+def _fresh_look(run, b, rounds_done):
+    """New prompts for a stuck run, written by the vision model, which sees the images. Left alone, the agent
+    rewrites its own best prompt again and again and stays in the same rut. Two kinds: the best prompt corrected
+    after comparing its render with the reference, and drafts written from the reference alone, as at the start.
+    When the best attempt is still the one of the last look, all are written from scratch.
+    What the tests on finished runs showed decides the mix. From a best of GOOD on, a prompt written from scratch
+    never won and the smallest correction won most often: corrected prompts only. Below, a draft from scratch
+    sometimes won by far (the run had locked onto a wrong description) and the smallest correction never won.
+    Remembered in the run with the round it was given at (the stop rules count from there)."""
+    ref = runs.path(run, "reference.png")
+    given = run.setdefault("fresh_looks", [])
+    media = [m for m, _ in (_media(b)[0] or scoring.medium_guess(ref))]
+    good = b["scores"]["total"] >= runs.GOOD
+    corrected, fresh = [], []
+    if not (given and given[-1].get("attempt") == b["n"]):
         try:
-            done[key] = vision.check_prompt(runs.path(run, "reference.png"), b["settings"]["prompt"])
+            # The three redrafts: the single biggest fix; every fix; every fix, medium first.
+            d = vision.redraft(ref, runs.path(run, b["image"]), b["settings"]["prompt"])
+            corrected = d if good else (d[1:] or d)
         except Exception:
-            return None
-        runs.save(run)
-    return done[key]
+            pass
+    try:
+        if not good:
+            fresh = _first_drafts(ref, media) if not corrected else vision.drafts(ref, media, temperature=0.9)[:2]
+    except Exception:
+        pass
+    old = {a["settings"]["prompt"] for a in runs.attempts(run)}
+    prompts = [p for p in dict.fromkeys(corrected + fresh) if p not in old][:4]
+    look = {"round": rounds_done, "attempt": b["n"], "prompts": prompts,
+            "corrected": sum(1 for p in prompts if p in corrected)}
+    given.append(look)
+    runs.save(run)
+    return look
 
 
 def status(run_id=None):
@@ -653,13 +723,17 @@ def finish(run_id, summary):
         raise runs.RunError(f"Only {prog['rounds_done']} round(s) done. Make at least {prog['min_rounds']} attempts "
                             "before finishing: keep improving the weakest score part.")
     lim = run["limits"]
-    # Below 80 the agent may not give up before the automatic stall rule; from 80 on, 3 rounds without a gain will do.
-    need = lim["plateau_rounds"] if prog["best_score"] >= 80 else lim.get("stall_rounds", lim["plateau_rounds"])
-    if not prog["should_stop"] and prog["best_score"] < lim["target_score"] and prog["rounds_since_best"] < need:
+    # From 80 on the agent may stop after plateau_rounds rounds without a gain. Below 80 it may not give up before
+    # the automatic stall rule, which first lets the fresh looks have their rounds.
+    if prog["best_score"] >= runs.GOOD:
+        wait = max(0, lim["plateau_rounds"] - prog["rounds_since_best"])
+    else:
+        wait = prog["stall_in"] or 0
+    if not prog["should_stop"] and prog["best_score"] < lim["target_score"] and wait:
         raise runs.RunError(f"Not yet: the best is {prog['best_score']} (target {lim['target_score']}) and the last new best "
-                            f"came {prog['rounds_since_best']} round(s) ago. Keep going until {need} rounds in a row bring "
-                            "no gain. Try a bigger change: try_variants with clearly different rewrites, other models, "
-                            "or try_seeds.")
+                            f"came {prog['rounds_since_best']} round(s) ago. Keep going: the run may end after {wait} more "
+                            "round(s) without a gain. Follow the tip if the last answer had one; otherwise try a bigger "
+                            "change: try_variants with clearly different rewrites, other models, or try_seeds.")
     shutil.copyfile(runs.path(run, b["image"]), runs.path(run, "best.png"))
     runs.path(run, "best_workflow_api.json").write_text(json.dumps(b["graph"], indent=2), encoding="utf-8")
     recipe = {"model": b["model"], "label": config.models()[b["model"]]["label"], "score": b["scores"]["total"],

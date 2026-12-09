@@ -53,13 +53,15 @@ as the style.
 Call `list_models` once. Each model has a `best_for` line and a `prompt_style`: no model wins everywhere (in tests,
 Ideogram 4 was far ahead on a vintage poster, FLUX 3 Klein on neon line art, Krea 2 on a landscape photo).
 
-The first idea decides the whole run, and the medium and the model most of all:
-If `start_match` returns `first_drafts` (written by the vision model while looking at the image), start from
-those: correct anything that does not match what you see, then use them as the three drafts below.
-1. **Three media.** One `try_variants` call with three first drafts, each opening with a **different medium**
-   taken from `medium_guess` and the description (for example "a comic book illustration with black ink outlines
-   and flat colors", "a digital painting", "a 3D render"), on the model whose `best_for` fits best. Keep the
-   subject and layout the same in all three, so the scores show which medium is right.
+The first idea decides the whole run, and the medium and the model most of all.
+Every run starts fresh. Even if you remember this image from an earlier session, do not start from the old
+prompt: it holds the run where the old run got stuck.
+1. **First drafts.** `start_match` returns `first_drafts`: four prompts written by the vision model while looking
+   at the image, the two likeliest media, each described twice in different words. Fix only plain mistakes of fact
+   in them (who, what is on the head, objects, left and right). Keep their wording otherwise and do not make them
+   more alike: the differences are the point. Call `try_variants` with all four, on the model whose `best_for`
+   fits best. (No `first_drafts` in the answer: write three drafts yourself, each opening with a **different
+   medium** taken from `medium_guess` and the description, with the same subject and layout.)
 2. **Three models.** Take the winning prompt and call `try_variants` with that one prompt and `models` set to the
    2 to 4 models whose `best_for` fits the look (for example `models: ["ideogram4", "krea2_turbo", "moss_image"]`
    for a poster). Then build on the winner with `attempt`, on its model.
@@ -96,20 +98,25 @@ When it has `not_in_reference` or `remove_from_prompt`, the render shows things 
 reference and delete those words from the prompt before any other change. Never add something because the critique
 names it; the critique lists what the attempt has, not what to add.
 
-## 4. Explore when stuck
+## 4. When the run is stuck
 
-`progress.plateau` is true when the best score has not risen for several rounds. Then make a **bigger** change
-instead of small word edits. Call `try_variants` with 3 clearly different rewrites of the best prompt, for example:
-one that leads with the layout and sizes, one that leads with the medium, one much shorter. Then build on the
-winner. Also try another model, a LoRA from `list_models`, or another CFG or step count.
+`progress.plateau` is true when the best score has not really risen for several rounds. Small word edits will not
+change that. The tools then send a **fresh look**: the answer has a `tip` and `fresh_look.prompts`, new prompts
+written by the vision model. Some are your best prompt, corrected after it compared the best render with the
+reference; below a score of 80, some are written from scratch. Call `try_variants` with all of them, as they are (only put them in the
+model's `prompt_style`), then build on whichever prompt scores best, even when it is not yours.
+Between fresh looks, make bigger changes yourself: clearly different rewrites of the best prompt (one that leads
+with the layout and sizes, one that leads with the medium, one much shorter), another model, or a LoRA from
+`list_models`.
 
 ## 5. Stop
 
 Always make at least `progress.min_rounds` attempts, even if the first one scores well: a good first score
 can still be improved, and `finish` refuses earlier. After that, stop when `progress.should_stop` is set
-(target score, round limit, time budget, or no new best for several rounds). You may stop earlier only when the
-score is at least 80 and 3 rounds in a row brought no gain; below 80, keep trying bigger changes (other models,
-clearly different rewrites, new seeds) until the automatic stop. Always keep the best attempt.
+(target score, round limit, time budget, or no new best for several rounds, fresh looks included). You may stop
+earlier only when the score is at least 80 and 3 rounds in a row brought no gain; below 80, keep trying bigger
+changes (other models, clearly different rewrites, new seeds) until the automatic stop: `finish` refuses earlier.
+Always keep the best attempt.
 
 Then call `finish(run_id, summary)`. The summary is one or two short plain sentences for the user: what made the
 difference (for example "The key was adding hard flash and 35 mm grain; the first prompts were too warm."). Do not

@@ -48,7 +48,13 @@ minutes = 45
 plateau_rounds = 3
 # Rounds without any new best score before the run stops (after min_rounds).
 stall_rounds = 6
-# The vision model, which sees the image, writes the three first drafts for the agent to correct.
+# A stuck run gets a fresh look from the vision model: new prompts, some correcting the best prompt after
+# comparing its render with the reference, some written from scratch. This many looks in a row may fail
+# (each gets 3 rounds) before the stall rule stops the run; one from a best of 80 on, where only corrections
+# are sent. At most twice this many in a run. 0 turns fresh looks off.
+fresh_looks = 2
+# The vision model, which sees the image, writes the first drafts: the two likeliest media, each described
+# twice in different words. The agent only fixes plain mistakes in them.
 vision_drafts = true
 # Every variant in try_variants is rendered with this many seeds: more evidence per decision, less luck.
 # (Benchmark, 7 images: median best 74.7 -> 80.0 with these two on; runs take about twice as long.)

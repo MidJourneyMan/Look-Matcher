@@ -1,11 +1,13 @@
 """MCP server: the Look Matcher tools for Perplexity Portable Computer (stdio)."""
+import inspect
 import json
+import time
 import traceback
 
 import anyio
 from mcp.server.mcpserver import MCPServer
 
-from . import comfy, runs, tools, vision
+from . import comfy, config, runs, tools, vision
 
 server = MCPServer(
     name="look-matcher",
@@ -13,28 +15,48 @@ server = MCPServer(
         "Look Matcher: recreate the look of a reference image with local image models. "
         "Follow the look-matcher skill. Start with start_match, then call attempt once per round "
         "(or try_seeds / try_variants to test several renders in one round), then finish. "
-        "Each tool answers within about 90 seconds."
+        "Every run starts fresh: use the first drafts start_match returns, not a prompt remembered from an "
+        "earlier session on the same image. Each tool answers within about 90 seconds."
     ),
 )
 
 KNOWN = (runs.RunError, comfy.ComfyError, vision.VisionError)
 
 
+def _log(fn, args, kwargs, seconds, result):
+    """One line per tool call in runs/calls.jsonl: what the agent asked for and how long it took."""
+    try:
+        short = lambda v: v[:300] if isinstance(v, str) else [short(x) for x in v[:8]] if isinstance(v, list) else v
+        given = inspect.signature(fn).bind(*args, **kwargs).arguments
+        line = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "tool": fn.__name__, "seconds": round(seconds, 1),
+                "args": {k: short(v) for k, v in given.items() if v is not None}}
+        if isinstance(result, dict) and result.get("error"):
+            line["error"] = str(result["error"])[:300]
+        with open(config.runs_dir() / "calls.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps(line, ensure_ascii=False, default=str) + "\n")
+    except Exception:  # the log must never break a tool
+        pass
+
+
 async def _run(fn, *args, **kwargs):
     def call():
+        t0 = time.time()
         try:
-            return fn(*args, **kwargs)
+            out = fn(*args, **kwargs)
         except KNOWN as e:
-            return {"error": str(e)}
+            out = {"error": str(e)}
         except Exception as e:  # report, don't crash the server
-            return {"error": f"{type(e).__name__}: {e}", "trace": traceback.format_exc()[-1500:]}
+            out = {"error": f"{type(e).__name__}: {e}", "trace": traceback.format_exc()[-1500:]}
+        _log(fn, args, kwargs, time.time() - t0, out)
+        return out
     return json.dumps(await anyio.to_thread.run_sync(call), indent=1, ensure_ascii=False)
 
 
 @server.tool()
 async def start_match(image: str, note: str = "") -> str:
-    """Start matching one reference image (full file path). Returns the run_id, render size, main colors
-    and the vision model's description of the look (subject, medium, light, camera, palette, texture, a first prompt).
+    """Start matching one reference image (full file path). Returns the run_id, render size, main colors,
+    the vision model's description of the look (subject, medium, light, camera, palette, texture) and
+    `first_drafts`: four prompts it wrote while looking at the image, to render first (see `next_step`).
     `note` is optional: anything the user said about the image."""
     return await _run(tools.start_match, image, note or None)
 
@@ -78,9 +100,10 @@ async def try_seeds(run_id: str, count: int = 4, n: int | None = None) -> str:
 async def try_variants(run_id: str, prompts: list[str], reasoning: str, model: str | None = None,
                        seed: int | None = None, cfg: float | None = None, steps: int | None = None,
                        loras: list[dict] | None = None, models: list[str] | None = None) -> str:
-    """Render 2-4 images in one call, counted as one round: 2-4 clearly different prompts on one model, or with
+    """Render 2-4 prompts in one call, counted as one round: 2-4 clearly different prompts on one model, or with
     `models`, one model per prompt (one prompt and 2-4 models tries the same prompt on each model, each with its
-    own default settings). Returns every render's score and the full result of the best one."""
+    own default settings). Returns every render's score and the full result of the best one.
+    When the run is stuck, an answer brings `fresh_look.prompts`: new prompts to pass to this tool."""
     return await _run(tools.try_variants, run_id, prompts, reasoning, model, seed, cfg, steps, loras, models)
 
 

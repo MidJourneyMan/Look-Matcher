@@ -142,11 +142,11 @@ def _image_part(path, side=896):
     return {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()}}
 
 
-def ask(images, prompt, max_tokens=900, cache=True):
+def ask(images, prompt, max_tokens=900, cache=True, temperature=0.2):
     if start(wait_seconds=0) != "ready":
         raise VisionError("The vision model is still loading. Call again in a minute.")
     body = {"messages": [{"role": "user", "content": [*map(_image_part, images), {"type": "text", "text": prompt}]}],
-            "max_tokens": max_tokens, "temperature": 0.2, "chat_template_kwargs": {"enable_thinking": False},
+            "max_tokens": max_tokens, "temperature": temperature, "chat_template_kwargs": {"enable_thinking": False},
             "cache_prompt": cache}
     req = urllib.request.Request(_base() + "/v1/chat/completions", json.dumps(body).encode(),
                                  {"Content-Type": "application/json"})
@@ -182,15 +182,18 @@ DRAFT 2: ...
 DRAFT 3: ..."""
 
 
-CHECK = """This image is the REFERENCE. Below is a prompt someone wrote to recreate it with a text-to-image model.
-Check the prompt against the image, phrase by phrase. Look at the image itself, not at what is usual for this kind of picture.
-List every phrase that is WRONG for this image: wrong size or thickness, wrong count, wrong position, wrong color or brightness,
-wrong kind of brush strokes or lines, things the image does not have, and anything the prompt asks to avoid that the image does have.
-Then list what the prompt MISSES that matters most for the look.
-Answer with exactly these lines:
-WRONG: each wrong phrase in quotes, then -> what the image shows instead; separate items with " | " (or "none")
-MISSING: up to three things the image shows that the prompt does not say, separated by " | " (or "none")
-FIXED PROMPT: the same prompt with every wrong phrase corrected and the missing things added, same length or a little longer. Never write "no ..." or "without ...".
+REDRAFT = """Image 1 is the REFERENCE. Image 2 is the best ATTEMPT so far to recreate it with a text-to-image model; it was made with the PROMPT below.
+Compare the two images closely: who or what is shown and every distinctive detail (head, face, hair, clothing, objects, their shapes and materials), the medium and texture, the colors and light, where things are and how big.
+Then write three new versions of the PROMPT that would bring the result closer to the reference.
+Keep the PROMPT's format, its opening and its wording wherever it already works; change only what is needed.
+Describe what the reference shows, not what is usual for this kind of picture. Never write "no ..." or "without ...": say what is there instead.
+DRAFT 1: the PROMPT with only the single most important difference fixed.
+DRAFT 2: the PROMPT with everything that is wrong for the reference corrected and every distinctive detail it misses added.
+DRAFT 3: like DRAFT 2, but opening with the medium, the texture and the main colors of the reference.
+Answer with exactly these three lines:
+DRAFT 1: ...
+DRAFT 2: ...
+DRAFT 3: ...
 
 PROMPT: {prompt}"""
 
@@ -210,19 +213,22 @@ def has(path, thing, votes=3, loose=False):
     return yes * 2 > votes
 
 
-def check_prompt(reference, prompt):
-    """What in a prompt is wrong for the reference, what it misses, and a corrected prompt."""
-    f = fields(ask([reference], CHECK.format(prompt=prompt), max_tokens=900))
-    return {"wrong": f.get("wrong", ""), "missing": f.get("missing", ""),
-            "fixed_prompt": f.get("fixed prompt", "").strip().strip('"')}
+def redraft(reference, attempt, prompt):
+    """Up to three new versions of `prompt`, written after comparing its best render with the reference:
+    the most important fix only; every fix and every missing detail; the same, opening with medium and colors."""
+    return _split_drafts(ask([reference, attempt], REDRAFT.format(prompt=prompt), max_tokens=2000))
 
 
-def drafts(path, media):
-    """Three first-draft prompts, written by the model that sees the image."""
+def _split_drafts(text):
     import re
-    text = ask([path], DRAFTS.format(media="; ".join(media)), max_tokens=1200)
     parts = re.split(r"(?im)^\s*\**\s*draft\s*[123]\s*\**\s*:", text)
-    return [" ".join(x.split()) for x in parts[1:4] if x.strip()]
+    return [" ".join(x.split()).strip('"') for x in parts[1:4] if x.strip()]
+
+
+def drafts(path, media, temperature=0.2):
+    """Three first-draft prompts, written by the model that sees the image: one per medium in `media`.
+    At a low temperature the three are the same description under three openings; at 0.9 each is worded anew."""
+    return _split_drafts(ask([path], DRAFTS.format(media="; ".join(media)), max_tokens=1200, temperature=temperature))
 
 
 def describe(path):

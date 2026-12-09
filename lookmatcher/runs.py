@@ -75,7 +75,7 @@ def create(image, note=None):
         "seed": 42, "status": "running",
         "limits": {"min_rounds": m.get("min_rounds", 1), "max_rounds": m["max_rounds"], "target_score": m["target_score"], "minutes": m["minutes"],
                    "plateau_rounds": m["plateau_rounds"],
-                   "stall_rounds": m.get("stall_rounds", 0)},
+                   "stall_rounds": m.get("stall_rounds", 0), "fresh_looks": m.get("fresh_looks", 0)},
     }
     save(run)
     return run
@@ -137,6 +137,61 @@ def round_totals(run):
     return out
 
 
+LOOK_ROUNDS = 3  # rounds a fresh look gets (its own batch and two more) before another look or the stall stop
+GOOD = 80  # from this best score on, the run is on the right track: one look per new best, and the agent may stop early
+
+
+def _stalled(totals, lim):
+    k = lim.get("stall_rounds")
+    return bool(k) and len(totals) > k and max(totals[-k:]) <= max(totals[:-k])
+
+
+def _plateau(totals, lim):
+    """The best score has not risen by at least 1 point in the last plateau_rounds rounds."""
+    n = lim["plateau_rounds"]
+    return len(totals) > n and max(totals[-n:]) < max(totals[:-n]) + 1.0
+
+
+def _look_running(totals, looks):
+    return bool(looks) and len(totals) - looks[-1] < LOOK_ROUNDS
+
+
+def _look_due(totals, looks, lim):
+    """A stuck run gets a fresh look from the vision model (see tools._fresh_look): when the score is on a plateau,
+    the last look has had its rounds, and fewer than fresh_looks looks were given since the last new best (one, from
+    a best of GOOD on). At most twice fresh_looks in a run. `looks`: the round counts at which looks were given."""
+    if not totals or _look_running(totals, looks) or not _plateau(totals, lim):
+        return False
+    n = lim.get("fresh_looks", 0)
+    best_round = totals.index(max(totals)) + 1
+    since = sum(1 for r in looks if r >= best_round)
+    return len(looks) < 2 * n and since < (min(n, 1) if max(totals) >= GOOD else n)
+
+
+def _stall_stop(totals, looks, lim):
+    """No new best in stall_rounds rounds, and no fresh look due or still running."""
+    return _stalled(totals, lim) and not _look_due(totals, looks, lim) and not _look_running(totals, looks)
+
+
+def _stall_in(totals, looks, lim):
+    """How many more rounds without a gain until the stall rule stops the run (None: it never will)."""
+    if not lim.get("stall_rounds") or not totals:
+        return None
+    t, l = list(totals), list(looks)
+    for i in range(100):
+        if _stall_stop(t, l, lim):
+            return i
+        if _look_due(t, l, lim):
+            l.append(len(t))
+        t.append(0)
+    return None
+
+
+def looks(run):
+    """The round counts at which this run was given a fresh look."""
+    return [x["round"] for x in run.get("fresh_looks", [])]
+
+
 def progress(run):
     """Where the run stands against its stop rules. A batch counts as one round."""
     lim = run["limits"]
@@ -144,15 +199,13 @@ def progress(run):
     done = totals
     top = max(totals) if totals else None
     minutes = (time.time() - run["created"]) / 60
-    # Plateau: the best score has not risen by at least 1 point in the last N scored attempts.
-    n = lim["plateau_rounds"]
-    plateau = len(totals) > n and max(totals[-n:]) < max(totals[:-n]) + 1.0
+    given = looks(run)
     stop = None
     if len(done) < lim.get("min_rounds", 1) and minutes < lim["minutes"]:
         stop = None
     elif top is not None and top >= lim["target_score"]:
         stop = f"target score {lim['target_score']} reached"
-    elif (k := lim.get("stall_rounds")) and len(totals) > k and max(totals[-k:]) <= max(totals[:-k]):
+    elif _stall_stop(totals, given, lim):
         stop = f"no new best score in {lim['stall_rounds']} rounds"
     elif len(done) >= lim["max_rounds"]:
         stop = f"round limit {lim['max_rounds']} reached"
@@ -161,6 +214,8 @@ def progress(run):
     return {
         "rounds_done": len(done), "min_rounds": lim.get("min_rounds", 1), "rounds_left": max(0, lim["max_rounds"] - len(done)),
         "attempts_done": len(scored(run)), "best_score": top, "best_attempt": best(run)["n"] if done else None,
-        "minutes_used": round(minutes, 1), "plateau": plateau, "should_stop": stop,
+        "minutes_used": round(minutes, 1), "plateau": _plateau(totals, lim), "should_stop": stop,
         "rounds_since_best": (len(totals) - 1 - totals.index(top)) if totals else 0,
+        "fresh_look_due": not stop and _look_due(totals, given, lim),
+        "stall_in": _stall_in(totals, given, lim),
     }

@@ -56,8 +56,8 @@ figcaption { font-size: 7.4pt; color: #444; margin-top: 2px; }
   <p class="steps">Read → Draft → Render → Score → Critique → Adjust → Stop → Report</p>
   <ul>
     <li><b>It reads the image first.</b> A local vision model (Qwen 4) describes the subject, medium, light, colors and
-      layout, and writes three first drafts that read the medium three ways (for example ink comic, digital painting,
-      3D render).</li>
+      layout, and writes four first drafts: the two likeliest media (for example ink comic and digital painting),
+      each described twice in different words.</li>
     <li><b>The agent decides, the tools look and measure.</b> Perplexity calls every tool and makes every call: what to
       write, which model to try, when to test new seeds, when to try several clearly different prompts, and when to
       stop. Each render comes back with a score and a written critique of the differences.</li>
@@ -66,8 +66,9 @@ figcaption { font-size: 7.4pt; color: #444; margin-top: 2px; }
       93, an unrelated image 15.</li>
     <li><b>It picks the model, not just the words.</b> Each model gets a prompt in its own format (Ideogram 4 gets a JSON
       caption). The agent sees what each model is good at and tries the ones that fit the look.</li>
-    <li><b>It doesn't drift.</b> When a critique says a render shows something the reference doesn't have (a hood, a
-      crow), the tools check it with the vision model and tell the agent to take the word out.</li>
+    <li><b>It doesn't drift or get stuck.</b> When a render shows something the reference doesn't have (a hood, a
+      crow), the tools check it and tell the agent to take the word out. When the score stops rising, the vision
+      model writes new prompts to test.</li>
     <li><b>You can check its work.</b> A live HTML report: the best match next to the reference with a wipe, every
       round with its reason, and every render full size.</li>
   </ul>
@@ -84,7 +85,8 @@ figcaption { font-size: 7.4pt; color: #444; margin-top: 2px; }
   </table>
   <p class="small">* median over 15 test images in 15 styles, one run each: 12 of 15 score 75 or more, 2 reach the 85
     target. Weakest: a watercolor, a 3D render, a painted figure (73 to 75); after two fixes to the tools, a rerun took
-    the watercolor to 80.8.</p>
+    the watercolor to 80.8. In 3 runs (cartoon, 3D render, an AI poster) Perplexity remembered an earlier session on
+    the same image and started from its best prompt.</p>
 
   <div class="trio">
     <figure><div class="pair"><img src="img/landscape_ref.jpg" alt=""><img src="img/landscape_best.jpg" alt=""></div>

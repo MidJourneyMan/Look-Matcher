@@ -18,21 +18,23 @@ with an NVIDIA RTX PRO 6000 (96 GB).
 1. **Read the reference.** A local vision model (Qwen4 35B-A3B in llama.cpp) describes the image:
    subject, medium, light, camera, palette, texture and layout, plus a first prompt. The scoring model
    gives a second opinion on the medium. The agent opens the image itself and corrects both.
-2. **Three first drafts.** The vision model, looking at the image, writes the scene three times, each
-   opening with a different reading of the medium (for example: ink comic, digital painting, 3D render).
-   The agent corrects what does not match what it sees and renders all three in one go, each on two
-   seeds. The medium decides a lot, so it starts from the best of three. After every render it is told
-   which medium the render reads as.
+2. **Four first drafts.** The vision model, looking at the image, writes the scene four times: the two
+   likeliest media (for example ink comic and digital painting), each described twice in different words.
+   The agent fixes plain mistakes and renders all four in one go, each on two seeds. The first idea decides
+   a lot, so it starts from the best of four. After every render it is told which medium the render reads as.
 3. **Rounds.** Each render is scored against the reference and gets a written critique of the
    differences. The agent changes one or two things aimed at the biggest gap, always building on the
-   best attempt so far. When the layout is off, it re-renders the best prompt with new seeds. When a
-   render shows something the reference does not have (a hood, a crow), the vision model checks it and
-   the agent is told to take out the words that bring it. When the score is stuck, it tries several
-   clearly different prompts at once, or the same prompt on other models; one of them can be a corrected
-   prompt from the vision model, which checks the best prompt against the reference phrase by phrase.
-4. **Stop and hand back the recipe.** After at least 5 rounds, the run stops when the score reaches 85,
-   when 6 rounds bring no new best, or at 25 rounds or 45 minutes. From a best of 80, the agent may also
-   stop after 3 rounds without a gain. It writes, in plain words, what made the difference.
+   best attempt so far. It tries its best prompt on other models. When the layout is off, it re-renders the
+   best prompt with new seeds. When a render shows something the reference does not have (a hood, a crow),
+   the vision model checks it and the agent is told to take out the words that bring it.
+4. **A fresh look when it is stuck.** Left alone, an agent keeps rewriting its own prompt. So when the score
+   stops rising, the vision model compares the best render with the reference and writes new prompts that
+   correct the best one. Below a score of 80 it also writes some from scratch: a run can lock onto a wrong
+   description, and a fresh one sometimes wins by far. The agent tests them all at once and builds on the best.
+5. **Stop and hand back the recipe.** After at least 5 rounds, the run stops when the score reaches 85,
+   when 6 rounds bring no new best and the fresh looks have not helped, or at 25 rounds or
+   45 minutes. From a best of 80, the agent may also stop after 3 rounds without a gain. It writes, in plain
+   words, what made the difference.
 
 Each run gets its own folder in `runs/`: the reference, every render, the scores, the agent's reasoning
 for every change, a live HTML report and the final recipe.
@@ -69,6 +71,12 @@ images):
   (the poster), Anima 1 (the pixel art).
 - A run takes 12 minutes at the median (4 to 35).
 - Hardest so far: watercolor, the 3D render and a painted figure (73 to 75).
+
+Two things to know about these numbers. They were measured before the four first drafts and the fresh look
+were added (in a test without the agent, on the same 15 images, the best first render of the four new drafts
+scored 4.5 points above that of the three old ones, and higher on 12 images). And in 3 of the 15 runs (the cartoon, the 3D render and an AI poster), Perplexity remembered an
+earlier session on the same image and the agent started from that session's best prompt, so those three
+are not cold starts.
 
 An earlier, simpler test (Krea 2 Turbo only, about 5 minutes per image) on 82 images in 29 styles also
 reached a median of 77.
