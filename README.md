@@ -49,7 +49,7 @@ Every render gets a total from 0 to 100 and four parts, so the agent knows what 
 |---|---|---|
 | content | what is shown | SigLIP 2 image embeddings |
 | style | medium, texture, rendering | DINOv2 image embeddings, plus a medium check: SigLIP 2 rates both images against 22 media (photo, oil painting, ink comic, pixel art...) |
-| color | palette and light/dark balance | full color histograms (Lab) and the lightness histogram |
+| color | palette and light/dark balance | full color histograms (Lab) and the lightness histogram, each read twice: every pixel counted, and with big flat areas capped. The lower reading counts, so a plain background that matches cannot hide a subject whose colors are wrong |
 | composition | what is where in the frame | DINOv2 features of each cell of a 4 x 4 grid |
 
 How to read the total, measured on 82 test images:
@@ -74,11 +74,15 @@ images):
 - A run takes 12 minutes at the median (4 to 35).
 - Hardest so far: watercolor, the 3D render and a painted figure (73 to 75).
 
-Two things to know about these numbers. They were measured before the four first drafts and the fresh look
-were added (in a test without the agent, on the same 15 images, the best first render of the four new drafts
-scored 4.5 points above that of the three old ones, and higher on 12 images). And in 3 of the 15 runs (the cartoon, the 3D render and an AI poster), Perplexity remembered an
-earlier session on the same image and the agent started from that session's best prompt, so those three
-are not cold starts.
+Three things to know about these numbers:
+- They were measured before the color part capped big flat areas (see the table above). On the 82
+  calibration images that change moves 12 best matches by more than one point, and a 3D render on black by 6.
+- They were measured before the four first drafts and the fresh look were added. In a test without the
+  agent, on the same 15 images, the best first render of the four new drafts scored 4.5 points above that of
+  the three old ones, and higher on 12 images.
+- In 3 of the 15 runs (the cartoon, the 3D render and an AI poster), Perplexity remembered an earlier
+  session on the same image and the agent started from that session's best prompt, so those three are not
+  cold starts.
 
 An earlier, simpler test (Krea 2 Turbo only, about 5 minutes per image) on 82 images in 29 styles also
 reached a median of 77.

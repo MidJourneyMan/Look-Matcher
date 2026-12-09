@@ -4,7 +4,9 @@
 - style:       DINOv2 image embeddings (visual structure and texture), and the medium: SigLIP 2 rates
                each image against a list of media (photo, oil painting, ink comic, pixel art...) and the
                two ratings are compared, so a painting cannot pass for an ink drawing
-- color:       palette (overlap of the full color histograms) and tone (lightness histogram)
+- color:       palette (overlap of the full color histograms) and tone (lightness histogram), each read twice:
+               every pixel counted, and with big flat areas capped; the lower reading counts, so a plain
+               background that matches cannot hide a subject whose colors are wrong
 - composition: DINOv2 features of each cell of a 4 x 4 grid (what is where in the frame)
 """
 import threading
@@ -182,37 +184,62 @@ def _smooth(h, sigma=1.0):
     return h
 
 
+# In the second reading of the color part, no single color (one histogram bin) counts for more than this share
+# of the picture. Found on a 3D render that is 90% black: a render with the same black background and an object
+# three times too bright still got 77 for color, because every pixel counted the same. Measured on 400 pairs of
+# the same prompt with another seed and 210 unrelated pairs: the two groups stay as far apart as before.
+FLAT_CAP = {"palette": 0.05, "tone": 0.10}
+
+
+def _capped(h, cap):
+    """A histogram of shares in which no bin counts for more than `cap`."""
+    h = np.minimum(h / h.sum(), cap)
+    return h / h.sum()
+
+
 @lru_cache(maxsize=256)
 def _color_hist(path, mtime):
+    """The Lab color histogram of an image, blurred a little, read two ways: every pixel counted, and with big
+    flat areas capped (FLAT_CAP)."""
     lab = to_lab(_small(path, 128)).reshape(-1, 3)
     h, _ = np.histogramdd(lab, bins=(10, 16, 16), range=((0, 100), (-80, 80), (-80, 80)))
-    h = _smooth(h)
-    return h / h.sum()
+    out = []
+    for x in (h / h.sum(), _capped(h, FLAT_CAP["palette"])):
+        x = _smooth(x)
+        out.append(x / x.sum())
+    return tuple(out)
 
 
 def _palette_score(a, b):
     """How much of the two images' colors overlap: a full Lab color histogram, blurred a little.
     (A few main colors are not enough: they average a teal-to-ochre sky into one khaki.)
+    The lower of two readings: every pixel counted, and big flat areas capped (see FLAT_CAP).
     Also returns the weighted Lab distance between the 5 main colors, for the agent."""
     from pathlib import Path
     ha, hb = (_color_hist(str(Path(x).resolve()), Path(x).stat().st_mtime) for x in (a, b))
+    overlap = min(float(np.minimum(x, y).sum()) for x, y in zip(ha, hb))
     _, ca, wa = palette(a)
     _, cb, wb = palette(b)
     d = np.sqrt(((ca[:, None] - cb[None]) ** 2).sum(-1))
     de = 0.5 * ((d.min(1) * wa).sum() + (d.min(0) * wb).sum())
-    return _rescale(float(np.minimum(ha, hb).sum()), FLOORS["palette"]), float(de)
+    return _rescale(overlap, FLOORS["palette"]), float(de)
 
 
 def _tone_score(a, b):
+    """Overlap of the two lightness histograms: the lower of two readings, every pixel counted and big flat areas
+    capped (see FLAT_CAP). Also returns the gaps in average lightness and in contrast, reference minus render."""
     la = to_lab(_small(a))[..., 0].ravel()
     lb = to_lab(_small(b))[..., 0].ravel()
     ha, _ = np.histogram(la, 32, (0, 100))
     hb, _ = np.histogram(lb, 32, (0, 100))
     k = np.array([1, 2, 3, 2, 1], float)
-    ha = np.convolve(ha.astype(float), k, "same")
-    hb = np.convolve(hb.astype(float), k, "same")
-    ha, hb = ha / ha.sum(), hb / hb.sum()
-    return float(np.minimum(ha, hb).sum()), float(la.mean() - lb.mean()), float(la.std() - lb.std())
+
+    def overlap(x, y):
+        x, y = np.convolve(x, k, "same"), np.convolve(y, k, "same")
+        return float(np.minimum(x / x.sum(), y / y.sum()).sum())
+    ha, hb = ha.astype(float), hb.astype(float)
+    tone = min(overlap(ha, hb), overlap(_capped(ha, FLAT_CAP["tone"]), _capped(hb, FLAT_CAP["tone"])))
+    return tone, float(la.mean() - lb.mean()), float(la.std() - lb.std())
 
 
 
@@ -279,8 +306,8 @@ def _composition(ga, gb):
 # ---------- all together ----------
 
 # What a total means, measured on 82 test images (Dec 2026): two renders of the same prompt with
-# only the seed changed score about 93 (90% of them above 86); two unrelated images score about 21
-# (90% below 34); the seed alone moves a score by about 2 points.
+# only the seed changed score about 93 (90% of them above 88); two unrelated images score about 15
+# (90% below 27); the seed alone moves a score by about 2 points.
 VERDICTS = ((90, "as close as a re-render of the same prompt"), (85, "very close"),
             (75, "close, with small visible differences"), (65, "same idea, clear differences"),
             (45, "partly similar"), (0, "different"))
