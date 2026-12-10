@@ -65,24 +65,28 @@ same prompt".
 
 Full runs, with PPLX 27B driving all six image models, on 15 test images in 15 styles (photos,
 paintings, prints, posters, pixel art, a 3D render, anime, and AI-made posters, line art and abstract
-images), one run per image:
+images). The whole set was run twice with the same code, so every image has two runs:
 
-- The median best match scores 79.9: "close, with small visible differences". 12 of the 15 score 75 or
-  more and 7 score 80 or more. The best is 84.4 (a night street photo), so none reaches the 85 target.
-- Krea 2 Turbo won 12 images. MiniMax-H3 (the 3D render), FLUX 3 Klein (a phone snapshot) and Anima (the
-  pixel art) won one each.
-- A run takes 17 minutes at the median (6 to 22) and about 100 renders.
-- The best prompt came from the agent in 10 runs and from a fresh look by the vision model in 5.
-- Hardest so far: an etching, a painted figure and an anime image (73 to 75).
+- The median best match scored 79.9 the first time and 80.0 the second: "close, with small visible
+  differences". Both times 12 of the 15 images scored 75 or more, and 7, then 8, scored 80 or more.
+- Two runs reached the 85 target, both in the second set: a night street photo (85.6) and the 3D render (85.0).
+- Five of the six models won at least one run. Over the 30 runs: Krea 2 Turbo 20, MiniMax-H3 3, MOSS 3,
+  Anima 2 (the pixel art, both times), FLUX 3 Klein 2. Ideogram 4 won none.
+- A run takes 16 minutes at the median (6 to 22) and about 95 renders.
+- The best prompt was written by the agent in 18 runs, by the vision model in a fresh look in 11, and was
+  one of the vision model's first drafts in 1.
+- Hardest so far: an etching (73), a painted figure and an anime image (75).
 
-Three things to know about these numbers:
-- It is one run per image, and the seed alone moves a score by about 2 points. A difference of a few points
-  between two images or two runs means little.
+How far to trust these numbers:
+- The average over the 15 images repeats well: 79.4, then 79.5.
+- One run of one image does not. Between its two runs, an image moved by 1.7 points at the median, and two
+  moved much more: the 3D render scored 78.0, then 85.0, and an AI poster 83.2, then 74.1. The seed alone
+  moves a score by about 2 points.
 - The version before the four first drafts and the fresh look averaged 77.6 on the same images with the same
-  scoring, against 79.4 now: 11 images higher, 3 lower, 1 equal.
-- Perplexity remembers earlier sessions. In one run (the landscape photo) the agent's own first draft was the
-  best prompt of an earlier session on the same image, so that run is not a cold start. Two more (the 3D render
-  and the cartoon) show traces of an earlier prompt.
+  scoring.
+- Perplexity can remember earlier sessions. In the first set, the agent's own first draft for the landscape
+  photo was the best prompt of an earlier session on that image. For the second set, Perplexity's memory was
+  turned off, and no run started from an earlier prompt.
 
 An earlier, simpler test (Krea 2 Turbo only, about 5 minutes per image) on 82 images in 29 styles reached a
 median of 77.

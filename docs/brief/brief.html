@@ -76,33 +76,33 @@ figcaption { font-size: 7.4pt; color: #444; margin-top: 2px; }
   <h2>Results</h2>
   <table>
     <tr><th>Image</th><th>Best</th><th>Model chosen</th><th>Rounds</th><th>Renders</th><th>Time</th></tr>
-    <tr><td>Night street photo</td><td>84.4</td><td>Krea 2 Turbo</td><td>8</td><td>33</td><td>7 min</td></tr>
-    <tr><td>Cartoon</td><td>83.0</td><td>Krea 2 Turbo</td><td>19</td><td>122</td><td>14 min</td></tr>
-    <tr><td>Pixel art</td><td>81.3</td><td>Anima</td><td>23</td><td>119</td><td>19 min</td></tr>
-    <tr><td>Phone snapshot</td><td>80.5</td><td>FLUX 3 Image Klein</td><td>25</td><td>90</td><td>16 min</td></tr>
-    <tr><td>3D render</td><td>78.0</td><td>MiniMax-H3-Image</td><td>16</td><td>99</td><td>22 min</td></tr>
-    <tr><td><b>All 15 images</b></td><td><b>79.9</b>*</td><td>4 of 6 models won</td><td>20*</td><td>102*</td><td>17 min*</td></tr>
+    <tr><td>Night street photo</td><td>85.6</td><td>FLUX 3 Image Klein</td><td>10</td><td>45</td><td>7 min</td></tr>
+    <tr><td>Landscape photo</td><td>84.3</td><td>Krea 2 Turbo</td><td>23</td><td>112</td><td>16 min</td></tr>
+    <tr><td>AI line art</td><td>83.9</td><td>Krea 2 Turbo</td><td>25</td><td>148</td><td>19 min</td></tr>
+    <tr><td>Pixel art</td><td>80.0</td><td>Anima</td><td>13</td><td>65</td><td>10 min</td></tr>
+    <tr><td>1890s poster</td><td>79.0</td><td>MOSS-Image</td><td>18</td><td>106</td><td>21 min</td></tr>
+    <tr><td><b>All 15 images</b></td><td><b>80.0</b>*</td><td>5 of 6 models won</td><td>17*</td><td>78*</td><td>14 min*</td></tr>
   </table>
-  <p class="small">* median over 15 test images in 15 styles, one run each: 12 of 15 score 75 or more, 7 score 80 or
-    more, the best is 84.4. Weakest: an etching, a painted figure, an anime image (73 to 75). The seed alone moves a
-    score by about 2 points. In one run (the landscape) Perplexity remembered an earlier session on the same image
-    and started from its best prompt.</p>
+  <p class="small">* median over 15 test images in 15 styles: 12 of 15 score 75 or more, 8 score 80 or more, 2 reach
+    the 85 target. Weakest: an etching, an oil portrait, an AI poster (73 to 74). The set was run twice with the same
+    code: the median was 79.9, then 80.0 (this table). A single image moved by 1.7 points at the median between its
+    two runs, and by up to 9.</p>
 
   <div class="trio">
     <figure><div class="pair"><img src="img/landscape_ref.jpg" alt=""><img src="img/landscape_best.jpg" alt=""></div>
-      <figcaption>Landscape 82.4 · Krea 2</figcaption></figure>
+      <figcaption>Landscape 84.3 · Krea 2</figcaption></figure>
     <figure><div class="pair"><img src="img/cartoon_ref.jpg" alt=""><img src="img/cartoon_best.jpg" alt=""></div>
-      <figcaption>Cartoon 83.0 · Krea 2</figcaption></figure>
+      <figcaption>Cartoon 81.9 · Krea 2</figcaption></figure>
     <figure><div class="pair"><img src="img/watercolor_ref.jpg" alt=""><img src="img/watercolor_best.jpg" alt=""></div>
-      <figcaption>Watercolor 79.1 · Krea 2</figcaption></figure>
+      <figcaption>Watercolor 80.8 · Krea 2</figcaption></figure>
   </div>
   <p class="small">Reference left, best match right. Reference images are public domain or CC0.</p>
 </div>
 
 <div>
   <figure><img src="img/report_top.jpg" alt="The report: reference and best match side by side">
-    <figcaption>The report for the 1890s poster: reference on the left, best match on the right. 79.9 after
-      99 renders; PPLX 27B tested four models and kept Krea 2 Turbo, ahead of Ideogram 4 (78.0).</figcaption></figure>
+    <figcaption>The report for the 1890s poster: reference on the left, best match on the right. 79.0 after
+      106 renders; PPLX 27B tested four models and kept MOSS-Image, a model for illustration and posters with text.</figcaption></figure>
   <figure><img src="img/report_journey.jpg" alt="How it got there: every round of the run">
     <figcaption>How it got there: one column per round, colored by model, with the best score so far on top.
       Round 1 tests the vision model's four drafts, round 2 the agent's own, round 3 three other models.</figcaption></figure>
