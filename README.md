@@ -67,32 +67,38 @@ same prompt".
 
 Full runs, with PPLX 27B driving all six image models, on 15 test images in 15 styles (photos,
 paintings, prints, posters, pixel art, a 3D render, anime, and AI-made posters, line art and abstract
-images). The whole set was run twice with the same code, so every image has two runs:
+images). The whole set was run three times, so every image has three runs: twice with the same code, then
+once more after two faults found in those runs were fixed (see below).
 
-- The median best match scored 79.9 the first time and 80.0 the second: "close, with small visible
-  differences". Both times 12 of the 15 images scored 75 or more, and 7, then 8, scored 80 or more.
+- The median best match scored 79.9, 80.0 and 79.5: "close, with small visible differences". The average was
+  79.4, 79.5 and 79.8.
+- In the first two sets, 12 of the 15 images scored 75 or more and the lowest scored 73. In the third set all
+  15 did, and the lowest scored 76.6. Each time, 6 to 8 images scored 80 or more.
 - Two runs reached the 85 target, both in the second set: a night street photo (85.6) and the 3D render (85.0).
-- Five of the six models won at least one run. Over the 30 runs: Krea 2 Turbo 20, MiniMax-H3 3, MOSS 3,
-  Anima 2 (the pixel art, both times), FLUX 3 Klein 2. Ideogram 4 won none.
-- A run takes 16 minutes at the median (6 to 22) and about 95 renders.
-- The best prompt was written by the agent in 18 runs, by the vision model in a fresh look in 11, and was
+- All six models won at least one run. Over the 45 runs: Krea 2 Turbo 29, MiniMax-H3 6, MOSS 5, Anima 2 (the
+  pixel art), FLUX 3 Klein 2, Ideogram 4 1 (the 1890s poster).
+- A run takes 15 minutes at the median (6 to 41) and about 95 renders. The longest runs are the ones that move
+  to a slow model.
+- The best prompt was written by the agent in 29 runs, by the vision model in a fresh look in 15, and was
   one of the vision model's first drafts in 1.
-- Hardest so far: an etching (73), a painted figure and an anime image (75).
+- Hardest so far: an etching, a painted figure and an anime image (73 to 78).
 
 How far to trust these numbers:
-- The average over the 15 images repeats well: 79.4, then 79.5.
-- One run of one image does not. Between its two runs, an image moved by 1.7 points at the median, and two
-  moved much more: the 3D render scored 78.0, then 85.0, and an AI poster 83.2, then 74.1. The seed alone
-  moves a score by about 2 points.
+- The average over the 15 images repeats well: 79.4, 79.5, then 79.8 after the fixes. The fixes did not move
+  the average: 0.3 points is less than the average moves by itself.
+- One run of one image does not repeat as well. Between its first two runs (same code), an image moved by 1.7
+  points at the median, and two moved much more: the 3D render scored 78.0, then 85.0 (81.5 in the third set),
+  and an AI poster 83.2, then 74.1 (79.4 in the third set). The seed alone moves a score by about 2 points.
+- The two faults fixed before the third set. About 6% of the renders of the first two sets were exact copies:
+  the agent sent the same prompt two or three times in one call, often to see more seeds, and got the same
+  seeds. And two runs moved to another model because of one lucky render: the AI poster's second run and the
+  3D render's first, the two big swings above. In the third set no render was a copy and no image scored below
+  75. One set cannot prove that the fixes are the reason.
 - The version before the four first drafts and the fresh look averaged 77.6 on the same images with the same
   scoring.
-- Two faults found in these runs were fixed afterwards, and the numbers above do not include the fix. About 6%
-  of the renders were exact copies: the agent sent the same prompt two or three times in one call, often to see
-  more seeds, and got the same seeds. And two runs moved to another model because of one lucky render: the AI
-  poster's second run and the 3D render's first, the two big swings above.
 - Perplexity can remember earlier sessions. In the first set, the agent's own first draft for the landscape
-  photo was the best prompt of an earlier session on that image. For the second set, Perplexity's memory was
-  turned off, and no run started from an earlier prompt.
+  photo was the best prompt of an earlier session on that image. For the second and third sets, Perplexity's
+  memory was turned off, and no run started from an earlier prompt.
 
 An earlier, simpler test (Krea 2 Turbo only, about 5 minutes per image) on 82 images in 29 styles reached a
 median of 77.
