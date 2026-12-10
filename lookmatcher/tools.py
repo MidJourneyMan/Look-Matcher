@@ -256,17 +256,36 @@ def _critique(run, item):
 
 # ---------- batches: several renders in one call, counted as one round ----------
 
+def _same(model, settings, loras):
+    """What makes two renders the same picture."""
+    return json.dumps([model, settings, loras or []], sort_keys=True)
+
+
 def _batch(run, specs, budget=80):
-    """Render every spec (a dict of attempt arguments), score them all, critique only the best one."""
+    """Render every spec (a dict of attempt arguments), score them all, critique only the best one.
+    No render is made twice: a spec that repeats a render of this run (same model, prompt, seed and settings)
+    gets a new seed. The agent sends its best prompt again to see more seeds, or one prompt two or three times in
+    a call; in the benchmark 162 of 2,840 renders were such copies, 80 of 158 in one run.
+    Returns the attempts, the best one, a table of all, and a note for the agent when seeds were changed."""
     batch = f"b{len(runs.attempts(run)) + 1}"
-    items = []
+    seen = {_same(a["model"], a["settings"], a.get("loras")) for a in runs.attempts(run)}
+    rng = random.Random(f"{run['id']} {len(seen)}")
+    items, changed = [], 0
     for sp in specs:
+        loras, reasoning = sp.get("loras") or [], sp["reasoning"]
         settings = _settings(run, sp["model"], sp["prompt"], sp.get("seed"), sp.get("width"), sp.get("height"),
                              sp.get("steps"), sp.get("cfg"), sp.get("sampler"), sp.get("scheduler"))
-        graph, values = comfy.build_graph(sp["model"], settings, sp.get("loras") or [])
+        graph, values = comfy.build_graph(sp["model"], settings, loras)
+        if _same(sp["model"], values, loras) in seen:
+            changed += 1
+            reasoning += " (new seed: this render was already made)"
+            while _same(sp["model"], values, loras) in seen:
+                settings["seed"] = rng.randrange(1, 2**31)
+                graph, values = comfy.build_graph(sp["model"], settings, loras)
+        seen.add(_same(sp["model"], values, loras))
         items.append(runs.add_attempt(run, {
-            "time": time.time(), "model": sp["model"], "settings": values, "loras": sp.get("loras") or [],
-            "reasoning": sp["reasoning"], "prompt_id": comfy.submit(graph), "graph": graph,
+            "time": time.time(), "model": sp["model"], "settings": values, "loras": loras,
+            "reasoning": reasoning, "prompt_id": comfy.submit(graph), "graph": graph,
             "state": "rendering", "batch": batch}))
     runs.touch(run)
     end = time.time() + budget
@@ -293,7 +312,12 @@ def _batch(run, specs, budget=80):
             if m:
                 row["reads_as"] = m
         table.append(row)
-    return items, top, table
+    note = None
+    if changed:
+        note = (f"{changed} of these renders already existed in this run (same prompt, model and seed). Each got a "
+                "new seed instead of being made again: more seeds of that prompt, no copy. To see more seeds of "
+                "the best prompt, call try_seeds; a round of try_variants can test 2 to 4 different prompts.")
+    return items, top, table, note
 
 
 def try_drafts(run_id, reasoning, model=None):
@@ -304,7 +328,7 @@ def try_drafts(run_id, reasoning, model=None):
     look = _pending_look(run, runs.progress(run))
     if look:
         prompts, what = look["prompts"], "A fresh look from the vision model"
-        model = model or runs.best(run)["model"]
+        model = model or runs.lead(run)["model"]
     elif run.get("first_drafts") and not _drafts_tried(run):
         prompts, what = run["first_drafts"], "The vision model's first drafts"
         model = model or next(iter(config.models()))
@@ -337,7 +361,7 @@ def try_seeds(run_id, count=4, n=None):
               "height": bs.get("height"), "steps": bs.get("steps"), "cfg": bs.get("cfg"),
               "sampler": bs.get("sampler"), "scheduler": bs.get("scheduler"), "loras": base.get("loras"),
               "reasoning": f"Seed test of attempt {base['n']}: same prompt and settings, seed {x}."} for x in seeds]
-    items, top, table = _batch(run, specs)
+    items, top, table, note = _batch(run, specs)
     out = {"base": {"attempt": base["n"], "seed": bs.get("seed"), "total": base["scores"]["total"],
                     "composition": base["scores"]["composition"]}, "seeds": table}
     run = runs.load(run["id"])
@@ -351,6 +375,12 @@ def try_seeds(run_id, count=4, n=None):
         out["result"] = (f"No new seed beat seed {bs.get('seed')}: keep it. The layout gap is in the prompt: say "
                          "plainly what fills the frame, where (left, right, top, bottom) and how big, "
                          "and put that early in the prompt.")
+        new = [i["scores"]["total"] for i in items if i.get("scores")]
+        if base["scores"]["total"] - sum(new) / len(new) >= 2 * runs.LUCK:
+            out["result"] += (f" The new seeds average {sum(new) / len(new):.1f}, well below attempt {base['n']}'s "
+                              f"{base['scores']['total']}: that render owes much to its seed.")
+    if note:
+        out["note"] = note
     out["best_of_batch"] = _summary(run, top)
     return out
 
@@ -367,8 +397,8 @@ def try_variants(run_id, prompts, reasoning, model=None, seed=None, cfg=None, st
         raise runs.RunError("Give 2 to 4 prompts (or one prompt and 2 to 4 models).")
     if models and len(models) != len(prompts):
         raise runs.RunError("Give one model per prompt, or one prompt and 2 to 4 models.")
-    base = runs.best(run)
-    default = model or (base["model"] if base else next(iter(config.models())))
+    base, before = runs.best(run), runs.lead(run)
+    default = model or (before["model"] if before else next(iter(config.models())))
     specs = []
     for k, p in enumerate(prompts, 1):
         m = models[k - 1] if models else default
@@ -382,14 +412,43 @@ def try_variants(run_id, prompts, reasoning, model=None, seed=None, cfg=None, st
     extra = max(1, int(config.load()["match"].get("seeds_per_variant", 1))) - 1
     if extra:  # each variant on more seeds: more evidence per decision, less luck
         rng = random.Random(run["seed"])
-        more = [dict(sp, seed=rng.randrange(1, 2**31), reasoning=sp["reasoning"] + f" (seed {k + 2})")
-                for sp in specs for k in range(extra)]
-        specs = [x for sp in specs for x in [sp] + [m for m in more if m["prompt"] == sp["prompt"] and m["model"] == sp["model"]]]
-    items, top, table = _batch(run, specs, budget=80 * (extra + 1))
+        specs = [x for sp in specs for x in [sp] + [
+            dict(sp, seed=rng.randrange(1, 2**31), reasoning=sp["reasoning"] + f" (seed {k + 2})") for k in range(extra)]]
+    items, top, table, note = _batch(run, specs, budget=80 * (extra + 1))
     for row, sp in zip(table, specs):
         row["model"] = sp["model"]
         row["prompt_start"] = sp["prompt"][:120]
-    return {"variants": table, "best_of_batch": _summary(run, top)}
+    out = {"variants": table}
+    if models:
+        out["result"] = _model_result(run, items, before, base)
+    if note:
+        out["note"] = note
+    out["best_of_batch"] = _summary(run, top)
+    return out
+
+
+def _model_result(run, items, before, best_before):
+    """What a round on several models showed, in one line: which model is ahead on average over its seeds.
+    `before`: the run's lead before the round. `best_before`: its best render before the round."""
+    per = {}
+    for i in items:
+        if i.get("scores"):
+            per.setdefault(i["model"], []).append(i["scores"]["total"])
+    avg = {m: round(sum(v) / len(v), 1) for m, v in per.items()}
+    now = runs.lead(run)
+    if not before or now["model"] != before["model"]:
+        was = f", against {before['average']} for the best prompt on {before['model']}" if before else ""
+        return (f"{now['model']} is ahead on average: {now['average']} over its seeds{was}. "
+                f"Continue on {now['model']}.")
+    others = ", ".join(f"{m} {a}" for m, a in avg.items() if m != now["model"])
+    text = (f"No other model is ahead on average: the best prompt on {now['model']} averages {now['average']} over "
+            f"its seeds{'; here ' + others if others else ''}. Stay on {now['model']}.")
+    top = max((i for i in items if i.get("scores")), key=lambda i: i["scores"]["total"])
+    if top["model"] != now["model"] and (not best_before or top["scores"]["total"] > best_before["scores"]["total"]):
+        text += (f" Attempt {top['n']} ({top['model']}, {top['scores']['total']}) is the highest single render so "
+                 f"far and stays the best result, but {top['model']} averages only {avg[top['model']]}: one high "
+                 "render is seed luck, not a better model.")
+    return text
 
 
 def _show(path):
@@ -453,6 +512,11 @@ def _summary(run, item):
     if b and b["n"] != item["n"]:
         out["best_so_far"] = {"attempt": b["n"], "score": b["scores"]["total"], "prompt": b["settings"]["prompt"],
                               "note": "Build the next prompt on this one, not on the last attempt."}
+    lead = runs.lead(run)
+    if b and lead["model"] != b["model"]:
+        out["keep_model"] = (f"Keep working on {lead['model']}: its best prompt averages {lead['average']} over its "
+                             f"seeds. Attempt {b['n']} ({b['model']}, {b['scores']['total']}) stays the best result, "
+                             "but one high render is often seed luck.")
     tip = _tip(run, out["progress"])
     if tip:
         out["tip"] = tip

@@ -122,6 +122,23 @@ def best(run):
     return max(done, key=lambda a: a["scores"]["total"]) if done else None
 
 
+LUCK = 2  # points one render can owe to its seed: two seeds of one prompt differ by about 2 at the median
+
+
+def lead(run):
+    """The model and prompt that score best on average over their seeds: which model to keep working on.
+    The best single render stays the run's result, but it is a poor guide: in the benchmark, the two runs that moved
+    to another model because of one high render (its other seed scored 6 to 8 points lower) ended 7 and 9 points
+    below the same image's other run. A prompt rendered once counts LUCK points lower."""
+    groups = {}
+    for a in scored(run):
+        groups.setdefault((a["model"], a["settings"]["prompt"]), []).append(a["scores"]["total"])
+    if not groups:
+        return None
+    (model, prompt), v = max(groups.items(), key=lambda g: sum(g[1]) / len(g[1]) - (LUCK if len(g[1]) == 1 else 0))
+    return {"model": model, "prompt": prompt, "average": round(sum(v) / len(v), 1), "renders": len(v)}
+
+
 def round_totals(run):
     """The best total of each round. A batch (several seeds or prompts tried in one call) is one round."""
     out, where = [], {}

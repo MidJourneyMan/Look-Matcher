@@ -17,7 +17,7 @@ The `look-matcher` MCP tools do the work and keep the record:
   drafts at the start, a fresh look when the run is stuck. You pass no prompt.
 - `try_seeds(run_id)` renders the best prompt with 4 new seeds in one call; `try_variants(run_id, prompts,
   reasoning)` renders 2 to 4 different prompts in one call, and with `models` one prompt on 2 to 4 models.
-  Each counts as one round.
+  Each counts as one round. No render is made twice: a prompt you send again gets new seeds.
 - `status`, `history`, `check_attempt`, `list_models`, `finish`.
 
 **You make every decision**: every prompt, what to change each round, which model, when to stop.
@@ -69,7 +69,10 @@ prompt: it holds the run where the old run got stuck.
    both are tried.
 3. **Three models.** Take the best prompt so far and call `try_variants` with that one prompt and `models` set to
    the 2 to 4 models whose `best_for` fits the look (for example `models: ["ideogram4", "krea2_turbo",
-   "moss_image"]` for a poster). Then build on the winner with `attempt`, on its model.
+   "moss_image"]` for a poster). The answer's `result` line says which model is ahead **on average over its
+   seeds**: continue on that model. One high render on a model whose other seed scored much lower is a lucky
+   seed, not a better model; it stays the best result so far, and you keep working on the model that is ahead
+   on average. When a later answer has a `keep_model` line, follow it.
 
 (No `first_drafts` in the answers: write three drafts yourself, each opening with a **different medium** taken from
 `medium_guess` and the description, with the same subject and layout, and call `try_variants`.)
@@ -101,7 +104,9 @@ the medium is wrong, and no word change elsewhere will fix it: name the referenc
 
 Keep the seed the same while you change the prompt, so a score change comes from your change.
 The seed decides much of the layout, though: when `composition` is the weakest part, call `try_seeds`. If a new
-seed wins, it becomes the run's seed and later attempts use it.
+seed wins, it becomes the run's seed and later attempts use it. To see more seeds of the best prompt, call
+`try_seeds`, not `try_variants` with the same prompt several times: a round of `try_variants` is for 2 to 4
+different prompts.
 When an attempt's answer has a `tip`, follow it.
 When it has `not_in_reference` or `remove_from_prompt`, the render shows things the reference does not have: check the
 reference and delete those words from the prompt before any other change. Never add something because the critique

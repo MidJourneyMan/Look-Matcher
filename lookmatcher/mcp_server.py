@@ -94,8 +94,8 @@ async def attempt(run_id: str, model: str, prompt: str, reasoning: str, seed: in
 async def try_drafts(run_id: str, reasoning: str, model: str | None = None) -> str:
     """Render the prompts the vision model wrote, exactly as written, in one call, counted as one round: the
     `first_drafts` at the start of a run, or the `fresh_look.prompts` a stuck run gets. Nothing to copy.
-    `model`: optional. Left empty, the first drafts go to the fastest model and a fresh look to the best model
-    so far. Returns every render's score and the full result of the best one."""
+    `model`: optional. Left empty, the first drafts go to the fastest model and a fresh look to the model that
+    is ahead on average. Returns every render's score and the full result of the best one."""
     return await _run(tools.try_drafts, run_id, reasoning, model)
 
 
@@ -113,7 +113,10 @@ async def try_variants(run_id: str, prompts: list[str], reasoning: str, model: s
                        loras: list[dict] | None = None, models: list[str] | None = None) -> str:
     """Render 2-4 prompts in one call, counted as one round: 2-4 clearly different prompts on one model, or with
     `models`, one model per prompt (one prompt and 2-4 models tries the same prompt on each model, each with its
-    own default settings). Returns every render's score and the full result of the best one.
+    own default settings). Returns every render's score and the full result of the best one. With `models`,
+    `result` says which model is ahead on average over its seeds: continue on that one.
+    `model`: optional. Left empty: the model whose best prompt scores best on average so far.
+    A render already made in this run is never made twice: it gets a new seed (for more seeds, use try_seeds).
     For the vision model's own prompts (`first_drafts`, `fresh_look.prompts`) use try_drafts instead."""
     return await _run(tools.try_variants, run_id, prompts, reasoning, model, seed, cfg, steps, loras, models)
 

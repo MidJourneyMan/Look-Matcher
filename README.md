@@ -26,8 +26,10 @@ with an NVIDIA RTX PRO 6000 (96 GB).
    reads as.
 3. **Rounds.** Each render is scored against the reference and gets a written critique of the
    differences. The agent changes one or two things aimed at the biggest gap, always building on the
-   best attempt so far. It tries its best prompt on other models. When the layout is off, it re-renders the
-   best prompt with new seeds. When a render shows something the reference does not have (a hood, a crow),
+   best attempt so far. It tries its best prompt on other models, each on two seeds, and the tools tell it
+   which model is ahead on the average of its seeds: one high render is often seed luck. When the layout is
+   off, it re-renders the best prompt with new seeds. No render is made twice: a prompt sent again gets new
+   seeds. When a render shows something the reference does not have (a hood, a crow),
    the vision model checks it and the agent is told to take out the words that bring it.
 4. **A fresh look when it is stuck.** Left alone, an agent keeps rewriting its own prompt. So when the score
    stops rising, the vision model compares the best render with the reference and writes new prompts that
@@ -84,6 +86,10 @@ How far to trust these numbers:
   moves a score by about 2 points.
 - The version before the four first drafts and the fresh look averaged 77.6 on the same images with the same
   scoring.
+- Two faults found in these runs were fixed afterwards, and the numbers above do not include the fix. About 6%
+  of the renders were exact copies: the agent sent the same prompt two or three times in one call, often to see
+  more seeds, and got the same seeds. And two runs moved to another model because of one lucky render: the AI
+  poster's second run and the 3D render's first, the two big swings above.
 - Perplexity can remember earlier sessions. In the first set, the agent's own first draft for the landscape
   photo was the best prompt of an earlier session on that image. For the second set, Perplexity's memory was
   turned off, and no run started from an earlier prompt.
