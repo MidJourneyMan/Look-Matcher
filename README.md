@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <b><a href="docs/brief/Look-Matcher-brief.pdf">One-page brief</a></b> ·
+  <b><a href="docs/Look_Matcher_brief.pdf">One-page brief</a></b> ·
   <b><a href="#install">Install</a></b> ·
   <b><a href="#what-happens-in-a-run">How a run works</a></b> ·
   <b><a href="#results-so-far">Results</a></b> ·
