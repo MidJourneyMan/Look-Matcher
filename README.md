@@ -34,8 +34,8 @@ with an NVIDIA RTX PRO 6000 (96 GB).
 PPLX 27B tested four models and kept MOSS-Image.</sub></p>
 
 > [!NOTE]
-> Look Matcher is a community project, built for the *Dell Pro Precision Ambassador Hackathon: Build with Perplexity*.
-> It is not an official product of Dell Technologies, NVIDIA or Perplexity, and none of them endorse or support it.
+> Look Matcher is one person's entry in the *Dell Pro Precision Ambassador Hackathon: Build with Perplexity*.
+> Dell, NVIDIA and Perplexity did not make it and are not responsible for it.
 
 ## Who it is for
 
@@ -335,6 +335,5 @@ llama.cpp and ComfyUI are separate projects with their own licenses.
 
 The reference images shown in this README and in the brief are public domain or CC0.
 
-Dell, Dell Pro Max and Dell Pro Precision are trademarks of Dell Inc. NVIDIA and RTX are trademarks of NVIDIA
-Corporation. Perplexity is a trademark of Perplexity AI, Inc. All other names belong to their owners. This is an
-independent project, not affiliated with or endorsed by any of them.
+The product names in this README (Dell Pro Max, NVIDIA RTX PRO, Perplexity, the image models) belong to their owners.
+They are named only to say what Look Matcher runs on and works with.
