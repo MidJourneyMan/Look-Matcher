@@ -5,7 +5,7 @@
 <style>
 @page { size: Letter; margin: 0.45in 0.5in; }
 * { box-sizing: border-box; }
-body { margin: 0; font: 8.3pt/1.31 "Segoe UI", system-ui, sans-serif; color: #1b1b1f; }
+body { margin: 0; font: 8.6pt/1.36 "Segoe UI", system-ui, sans-serif; color: #1b1b1f; }
 header { display: flex; align-items: baseline; gap: 12px; border-bottom: 2px solid #c026d3; padding-bottom: 5px; margin-bottom: 8px; }
 header h1 { font-size: 20pt; margin: 0; white-space: nowrap; letter-spacing: -0.3px; }
 header .tag { font-size: 10pt; font-weight: 600; color: #444; }
@@ -24,12 +24,10 @@ figure img { width: 100%; display: block; border-radius: 4px; border: 1px solid 
 figcaption { font-size: 7.4pt; color: #444; margin-top: 2px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .small { font-size: 7.4pt; color: #555; }
-.strip { display: grid; grid-template-columns: 2.3fr 3fr 2fr 2.9fr; gap: 12px; margin-top: 2px; }
-.cap { margin: 2px 0 4px; }
-.crop img { height: 1.16in; object-fit: cover; object-position: top; }
-.strip .pair { gap: 3px; }
-.strip img { height: 0.74in; object-fit: cover; }
-.strip figure { margin: 0; }
+.trio { display: grid; grid-template-columns: 1.4fr 1.2fr 1.4fr; gap: 10px; margin-top: 6px; }
+.trio .pair { gap: 3px; }
+.trio img { height: 0.8in; object-fit: cover; }
+.trio figure { margin: 0; }
 code { font: 7.8pt Consolas, monospace; }
 </style>
 
@@ -38,18 +36,6 @@ code { font: 7.8pt Consolas, monospace; }
   <span class="tag">Drop an image. Get the prompt and the model that give you the closest result.</span>
 </header>
 <p class="meta">Build with Perplexity · runs on a Dell Pro Max T2 · github.com/MidJourneyMan/Look-Matcher · Apache 2.0</p>
-
-<div class="strip">
-  <figure><div class="pair"><img src="img/night_ref.jpg" alt=""><img src="img/night_best.jpg" alt=""></div>
-    <figcaption>Night street <b>85.6</b> · FLUX 3 Klein</figcaption></figure>
-  <figure><div class="pair"><img src="img/landscape_ref.jpg" alt=""><img src="img/landscape_best.jpg" alt=""></div>
-    <figcaption>Landscape photo <b>84.3</b> · Krea 2 Turbo</figcaption></figure>
-  <figure><div class="pair"><img src="img/cartoon_ref.jpg" alt=""><img src="img/cartoon_best.jpg" alt=""></div>
-    <figcaption>Cartoon <b>81.9</b> · Krea 2 Turbo</figcaption></figure>
-  <figure><div class="pair"><img src="img/watercolor_ref.jpg" alt=""><img src="img/watercolor_best.jpg" alt=""></div>
-    <figcaption>Watercolor <b>80.8</b> · Krea 2 Turbo</figcaption></figure>
-</div>
-<p class="small cap">In each pair: reference left, best match right, score out of 100. Reference images: public domain or CC0. Code: Apache 2.0; model weights not included.</p>
 
 <div class="cols">
 <div>
@@ -73,8 +59,9 @@ code { font: 7.8pt Consolas, monospace; }
     <li><b>It reads the image first.</b> A local vision model (Qwen 4) describes the subject, medium, light, colors and
       layout, and writes four first drafts: the two likeliest media, each described twice. They are tested as
       written, next to the agent's own drafts.</li>
-    <li><b>The agent decides, the tools look and measure.</b> PPLX 27B makes every call: what to write, which model to
-      try, when to test new seeds, and when to stop. Each render comes back with a score and a written critique.</li>
+    <li><b>The agent decides, the tools look and measure.</b> Perplexity calls every tool and makes every call: what to
+      write, which model to try, when to test new seeds, when to try several clearly different prompts, and when to
+      stop. Each render comes back with a score and a written critique of the differences.</li>
     <li><b>It scores like an eye would.</b> 0 to 100, from four parts: content and style (SigLIP 2, DINOv2), color
       (palette and tone) and composition (where things are). For scale: the same prompt with a new seed scores
       93, an unrelated image 15.</li>
@@ -83,6 +70,8 @@ code { font: 7.8pt Consolas, monospace; }
     <li><b>It doesn't drift or get stuck.</b> When a render shows something the reference doesn't have (a hood, a
       crow), the tools check it and tell the agent to take the word out. When the score stops rising, the vision
       model writes new prompts to test.</li>
+    <li><b>You can check its work.</b> A live HTML report: the best match next to the reference with a wipe, every
+      round with its reason, and every render full size.</li>
   </ul>
 
   <h2>Results</h2>
@@ -96,23 +85,28 @@ code { font: 7.8pt Consolas, monospace; }
     <tr><td><b>All 15 images</b></td><td><b>80.0</b>*</td><td>5 of 6 models won</td><td>17*</td><td>78*</td><td>14 min*</td></tr>
   </table>
   <p class="small">* median over 15 test images in 15 styles: 12 of 15 score 75 or more, 8 score 80 or more, 2 reach
-    85. Weakest: an etching, an oil portrait, an AI poster (73 to 74). The set was run three times: median 79.9, 80.0
-    (this table), then 79.5 after two fixes, all 15 at 75 or more. Between its first two runs one image moved by 1.7
-    points at the median, and by up to 9.</p>
+    the 85 target. Weakest: an etching, an oil portrait, an AI poster (73 to 74). The set was run three times:
+    median 79.9, 80.0 (this table), then 79.5 after two fixes, with all 15 images at 75 or more. One image moved by
+    1.7 points at the median between its first two runs, and by up to 9.</p>
 
-  <h2>Check it yourself</h2>
-  <p>A <b>self-test</b> of 36 checks runs in 5 seconds on any Windows PC, with no GPU and no model to download; GitHub
-    runs it on every push. <b>One finished run</b> is in the repo with its recipe, its ComfyUI workflow and the agent's
-    reason for every round (<code>samples/night_street</code>). <b>The full install</b> is one command.</p>
+  <div class="trio">
+    <figure><div class="pair"><img src="img/landscape_ref.jpg" alt=""><img src="img/landscape_best.jpg" alt=""></div>
+      <figcaption>Landscape 84.3 · Krea 2</figcaption></figure>
+    <figure><div class="pair"><img src="img/cartoon_ref.jpg" alt=""><img src="img/cartoon_best.jpg" alt=""></div>
+      <figcaption>Cartoon 81.9 · Krea 2</figcaption></figure>
+    <figure><div class="pair"><img src="img/watercolor_ref.jpg" alt=""><img src="img/watercolor_best.jpg" alt=""></div>
+      <figcaption>Watercolor 80.8 · Krea 2</figcaption></figure>
+  </div>
+  <p class="small">Reference left, best match right. Reference images are public domain or CC0.</p>
 </div>
 
 <div>
   <figure><img src="img/report_top.jpg" alt="The report: reference and best match side by side">
-    <figcaption>The report of a run on an 1890s poster: reference left, best match right. 79.0 after 106 renders;
-      PPLX 27B tested four models and kept MOSS-Image.</figcaption></figure>
-  <figure class="crop"><img src="img/report_journey.jpg" alt="How it got there: every round of the run">
-    <figcaption>How it got there: one column per round, colored by model, the best score so far on top. Round 1:
-      the vision model's four drafts. Round 2: the agent's own. Round 3: three other models.</figcaption></figure>
+    <figcaption>The report for the 1890s poster: reference on the left, best match on the right. 79.0 after
+      106 renders; PPLX 27B tested four models and kept MOSS-Image, a model for illustration and posters with text.</figcaption></figure>
+  <figure><img src="img/report_journey.jpg" alt="How it got there: every round of the run">
+    <figcaption>How it got there: one column per round, colored by model, with the best score so far on top.
+      Round 1 tests the vision model's four drafts, round 2 the agent's own, round 3 three other models.</figcaption></figure>
 
   <h2>How it runs</h2>
   <ul>
@@ -122,13 +116,13 @@ code { font: 7.8pt Consolas, monospace; }
       (13 tools).</li>
     <li><b>Tools, all local:</b> Qwen 4 via llama.cpp (vision) · ComfyUI with Krea 2 Turbo, MiniMax-H3-Image,
       Ideogram 4, MOSS-Image, Anima and FLUX 3 Image Klein · SigLIP 2 + DINOv2 (scores). Nothing is trained.</li>
-    <li><b>Off-device: nothing.</b> Models are downloaded once at install. No image or prompt leaves the PC:
-      Look Matcher's code calls no outside model or service.</li>
+    <li><b>Off-device: nothing.</b> Models are downloaded once at install. No image or prompt leaves the PC.</li>
+    <li><b>Measured over 45 runs:</b> 1,052 tool calls by PPLX 27B (23 per run), 4,208 renders (94 per run),
+      86 GB of GPU memory at the peak.</li>
+    <li><b>Check it yourself:</b> a self-test of 36 checks runs in 5 seconds without a GPU or a model, and one
+      finished run is in the repo (<code>samples/night_street</code>).</li>
   </ul>
-  <h2>Measured over 45 runs</h2>
-  <p><b>1,052 tool calls</b> by PPLX 27B (23 per run at the median) · <b>4,208 renders</b> by the image models (94 per
-    run) · <b>15 minutes</b> per run · <b>86 GB</b> of the 96 GB of GPU memory at the peak.</p>
+  <p class="small">Code: Apache 2.0. Image model weights are not included; each is under its own license.</p>
 </div>
 </div>
-
 </html>
