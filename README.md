@@ -1,9 +1,17 @@
-# Look Matcher
+<p align="center">
+  <img src="docs/img/hero.jpg" alt="Look Matcher. Drop an image. Get the prompt and the model that give you the closest result. Four reference images, each next to the closest match the agent found: a landscape photo (84.3 out of 100, Krea 2 Turbo), a cartoon (81.9, Krea 2 Turbo), a watercolor (80.8, Krea 2 Turbo) and a night street photo (85.6, FLUX 3 Image Klein)" width="100%">
+</p>
 
-**Drop an image. Get the prompt and the model that give you the closest result.**
+<p align="center">
+  <b><a href="docs/brief/Look-Matcher-brief.pdf">One-page brief</a></b> ·
+  <b><a href="#install">Install</a></b> ·
+  <b><a href="#what-happens-in-a-run">How a run works</a></b> ·
+  <b><a href="#results-so-far">Results</a></b>
+</p>
 
-Behind the scenes, the agent generates, compares and adjusts on its own until it recreates the look,
-then hands you the exact recipe: prompt, model, settings and a ready-to-load ComfyUI workflow.
+You give it any image: a photo, a painting, a poster, pixel art, an odd AI picture. The agent generates, compares
+and adjusts on its own until it recreates the look, then hands you the exact recipe: prompt, model, settings and a
+ready-to-load ComfyUI workflow. Above: four references, each next to the best match of its run, with its score.
 
 Look Matcher is a set of tools and a skill for **Perplexity Portable Computer** running in Local mode
 (PPLX 27B). PPLX 27B makes every decision: what to write in the prompt, what to change each round, when
@@ -12,6 +20,12 @@ record keeping. Everything runs on your own PC: no cloud model or online service
 
 Built for the Dell Pro Precision Ambassador Hackathon "Build with Perplexity", on a Dell Pro Max T2
 with an NVIDIA RTX PRO 6000 (96 GB).
+
+<p align="center">
+  <img src="docs/brief/img/report_top.jpg" alt="The report of a run on an 1890s poster: the reference on the left, the best match on the right, score 79.0" width="85%">
+</p>
+<p align="center"><sub>What you get: a report you can watch while the agent works. Here an 1890s poster, 79.0 after 106 renders;
+PPLX 27B tested four models and kept MOSS-Image.</sub></p>
 
 ## What happens in a run
 
@@ -236,3 +250,5 @@ Model weights are not included and come under their own licenses: each image mod
 under the Krea 2 Community License, see [krea/Krea-2-Turbo](https://huggingface.co/krea/Krea-2-Turbo); read
 each model's page on Hugging Face before you use its images), Qwen4, SigLIP 2 and DINOv2.
 llama.cpp and ComfyUI are separate projects with their own licenses.
+
+The reference images shown in this README and in the brief are public domain or CC0.
