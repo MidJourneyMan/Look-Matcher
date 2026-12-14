@@ -32,6 +32,40 @@ with an NVIDIA RTX PRO 6000 (96 GB).
 <p align="center"><sub>What you get: a report you can watch while the agent works. Here an 1890s poster, 79.0 after 106 renders;
 PPLX 27B tested four models and kept MOSS-Image.</sub></p>
 
+> [!NOTE]
+> Look Matcher is a community project, built for the *Dell Pro Precision Ambassador Hackathon: Build with Perplexity*.
+> It is not an official product of Dell Technologies, NVIDIA or Perplexity, and none of them endorse or support it.
+
+## Who it is for
+
+You find an image whose look you love. Recreating it means guessing the words, the model and the settings, then
+trying again for hours; each image model reads a prompt its own way. Most people try one model, change a few words,
+and give up.
+
+Look Matcher is for artists, designers and creators who want to reuse a look, or to learn which prompt and which
+model make it, without uploading their images anywhere.
+
+## Everything runs on your PC
+
+<p align="center">
+  <img src="docs/img/perplexity_local.png" alt="Perplexity Portable Computer during a run: a local agent on PPLX 27B calls the look-matcher tools, reads the scores and explains each next step. At the bottom: You're working locally" width="70%">
+</p>
+<p align="center"><sub>Perplexity Portable Computer during a run on a 3D render. PPLX 27B, running locally, calls the tools,
+reads the scores and decides each next step.</sub></p>
+
+Measured over the 45 benchmark runs described in [Results so far](#results-so-far), on a Dell Pro Max T2 with one
+NVIDIA RTX PRO 6000 (96 GB):
+
+| | |
+|---|---|
+| **The agent** | PPLX 27B in Perplexity Portable Computer, Local mode. It made 1,052 tool calls: 23 per run at the median (10 to 42) |
+| **Image models** | Six, in ComfyUI on the same GPU. 4,208 renders: 94 per run at the median |
+| **Vision model** | Qwen4 35B-A3B in llama.cpp on the same GPU. It reads the reference, writes drafts and describes what differs in a render |
+| **Scores** | SigLIP 2 and DINOv2 on the same GPU, loaded from files on the PC |
+| **GPU memory** | About 86 GB of the 96 GB at the peak of a run, with all of the above loaded together |
+| **Time** | 15 minutes per run at the median. About 88% of it goes to rendering, scoring and looking; the rest is PPLX 27B reading the results and deciding |
+| **Sent off the PC** | Nothing by Look Matcher: its code only talks to ComfyUI and llama.cpp on the PC itself (127.0.0.1). The models are downloaded once, at install |
+
 ## What happens in a run
 
 1. **Read the reference.** A local vision model (Qwen4 35B-A3B in llama.cpp) describes the image:
@@ -268,6 +302,20 @@ The same tools work without Perplexity, for testing:
 
 `index` builds one page with the latest run of every image in a folder.
 
+## Troubleshooting
+
+| What you see | Why | What to do |
+|---|---|---|
+| Perplexity does not show "Connected" with 13 tools | The path to the MCP server is wrong | Check the command: `<Look Matcher folder>\.venv\Scripts\lookmatcher-mcp.exe`, then save the entry again |
+| `Not an image file: ...` | The path is not a full path, so Perplexity looked in its own workspace | Give the full path: `C:\...\image.png` |
+| `ComfyUI is starting but not ready yet` | ComfyUI takes a while to start the first time | Wait a minute and ask the agent to continue. The log is `runs\comfyui.log` |
+| `Model '...' is not installed in ComfyUI` | That model's files were not downloaded | `install.bat --models <name>` |
+| `Only ... GB of GPU memory free; the vision model needs 26 GB` | Another program is using the GPU | Close it, then ask the agent to continue |
+| `The vision model is still loading` | It takes about a minute the first time | Ask the agent to continue |
+| A change to the code or the settings has no effect | Perplexity is still running the tools it started earlier | Open the MCP server entry in Perplexity and save it again |
+| A download fails during the install | The connection dropped | Run `install.bat` again: finished steps are skipped |
+| The agent starts from the prompt of an earlier session on the same image | Perplexity remembers earlier sessions | Turn off Perplexity's memory in its settings. The second and third benchmark sets were run with it off |
+
 ## Add an image model
 
 The agent can use any model you set up. Copy a template in `comfy_templates/`, change the loader
@@ -284,3 +332,7 @@ each model's page on Hugging Face before you use its images), Qwen4, SigLIP 2 an
 llama.cpp and ComfyUI are separate projects with their own licenses.
 
 The reference images shown in this README and in the brief are public domain or CC0.
+
+Dell, Dell Pro Max and Dell Pro Precision are trademarks of Dell Inc. NVIDIA and RTX are trademarks of NVIDIA
+Corporation. Perplexity is a trademark of Perplexity AI, Inc. All other names belong to their owners. This is an
+independent project, not affiliated with or endorsed by any of them.
