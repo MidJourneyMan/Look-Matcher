@@ -1,0 +1,23 @@
+{
+  "model": "flux3_klein",
+  "label": "FLUX 3 Image Klein",
+  "score": 85.6,
+  "attempt": 44,
+  "settings": {
+    "steps": 16,
+    "cfg": 1.0,
+    "sampler": "euler",
+    "scheduler": "simple",
+    "prompt": "Vibrant realistic photograph with sharp focus and bright saturated neon highlights of a busy Asian city street corner at night. The top quarter of the frame is dark night sky visible between two rows of dense old buildings. In the center, a vertical stack of 4 neon signs hangs from top to bottom: a small red sign with Chinese characters at the very top, a large blue sign with red Chinese characters below it, a sign reading \"Koon Nam Wah Bridal\" with red Chinese characters, and a green sign with red Chinese characters. A moderate crowd of pedestrians fills the lower third, crossing the road. Buildings tightly packed on both sides, facades in warm red and orange light. Deep shadows, bright saturated neon highlights, sharp focus, eye-level 35mm lens, energetic urban mood.",
+    "seed": 844089,
+    "width": 1104,
+    "height": 960
+  },
+  "loras": [],
+  "files": {
+    "diffusion_model": "flux3-image-klein-int8-convrot.safetensors",
+    "text_encoder": "qwen3vl_4b_int8_convrot.safetensors",
+    "vae": "flux2-vae.safetensors"
+  },
+  "summary": "The reference is a night street photograph in a dense Asian city (Kowloon) with stacked neon signs, a crowd crossing the road, warm red glow, and a dark sky gap at top. The winning model was flux3_klein, with a prompt emphasizing: a few stacked neon signs in the center (red, blue, green, yellow) with Chinese characters and \"Koon Nam Wah Bridal\" / \"Star Seafood Roast Goose\" text, a dark night sky gap at top center, a dense crowd in the lower third, buildings tightly packed on both sides in warm red light, deep shadows, bright saturated neon highlights, sharp focus, eye-level 35mm lens. The key improvements came from: (1) fixing the medium to read as a photograph (not a collage), (2) describing the sign stack layout precisely, (3) adding the dark sky gap at top, and (4) specifying the warm pink-red/magenta light cast. Final score: 85.6/100."
+}

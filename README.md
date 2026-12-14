@@ -7,6 +7,7 @@
   <b><a href="#install">Install</a></b> ·
   <b><a href="#what-happens-in-a-run">How a run works</a></b> ·
   <b><a href="#results-so-far">Results</a></b> ·
+  <b><a href="samples/night_street">A real run</a></b> ·
   <b><a href="#check-it-without-a-gpu">Check it without a GPU</a></b>
 </p>
 
@@ -286,7 +287,8 @@ the difference. In the run's folder:
 - `best.png` and `best_workflow_api.json`: the best render, and a ComfyUI workflow that makes it again.
 
 The report opens in your browser when the run starts and fills in after every attempt, so you can
-watch the agent work. To turn that off, set `open_in_browser = false` in `config.toml`.
+watch the agent work. [samples/night_street](samples/night_street) holds one finished run: the recipe, the workflow,
+every round with the agent's reason, and a picture of the report. To turn that off, set `open_in_browser = false` in `config.toml`.
 
 ### Command line
 
