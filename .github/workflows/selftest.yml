@@ -1,0 +1,22 @@
+name: Self-test
+
+# Installs the package the way the README's "Check it without a GPU" section says, and runs tests/selftest.py.
+# No GPU, no ComfyUI and no model download: the image models and the vision model are replaced by stand-ins.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  selftest:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Look Matcher (no PyTorch, no models)
+        run: python -m pip install .
+      - name: Run the self-test
+        run: python tests/selftest.py

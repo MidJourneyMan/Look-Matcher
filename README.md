@@ -6,7 +6,12 @@
   <b><a href="docs/brief/Look-Matcher-brief.pdf">One-page brief</a></b> ·
   <b><a href="#install">Install</a></b> ·
   <b><a href="#what-happens-in-a-run">How a run works</a></b> ·
-  <b><a href="#results-so-far">Results</a></b>
+  <b><a href="#results-so-far">Results</a></b> ·
+  <b><a href="#check-it-without-a-gpu">Check it without a GPU</a></b>
+</p>
+
+<p align="center">
+  <a href="https://github.com/MidJourneyMan/Look-Matcher/actions/workflows/selftest.yml"><img alt="Self-test" src="https://github.com/MidJourneyMan/Look-Matcher/actions/workflows/selftest.yml/badge.svg"></a>
 </p>
 
 You give it any image: a photo, a painting, a poster, pixel art, an odd AI picture. The agent generates, compares
@@ -116,6 +121,33 @@ How far to trust these numbers:
 
 An earlier, simpler test (Krea 2 Turbo only, about 5 minutes per image) on 82 images in 29 styles reached a
 median of 77.
+
+## Check it without a GPU
+
+The full install downloads about 60 GB of models. To check the code itself, you need none of them: any Windows PC
+with Python 3.11 or newer will do.
+
+```bat
+git clone https://github.com/MidJourneyMan/Look-Matcher "Look Matcher"
+cd "Look Matcher"
+python -m venv .venv
+.venv\Scripts\pip install .
+.venv\Scripts\python tests\selftest.py
+```
+
+The self-test runs 36 checks in about 5 seconds. The image models and the vision model are replaced by stand-ins
+that return made-up renders and scores; everything else is the real code:
+
+- **The color score**, on test pictures: a near copy scores high, and a matching background does not hide a subject
+  of the wrong color.
+- **The stop rules**: never before 5 rounds, at the target of 85, after a fresh look when the run is stuck, at 25 rounds.
+- **The rounds**: no render is made twice, and one lucky render does not move the run to another model.
+- **The ComfyUI graphs** of the six image models, built from the templates in `comfy_templates/`.
+- **The end of a run**: the recipe, the ComfyUI workflow and the HTML report are written.
+- **What Perplexity sees**: the 13 tools of the MCP server and the skill zip.
+
+It does not test the image models, the vision model, the content and style scores (they need the scoring models)
+or Perplexity itself. GitHub runs the same self-test on every push (the badge at the top).
 
 ## What you need
 
